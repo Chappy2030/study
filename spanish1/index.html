@@ -181,6 +181,7 @@ const HOURS=['una','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','
 const MINS=['en punto','y cinco','y diez','y cuarto','y veinte','y veinticinco','y media'];
 const FILL={
   2:{lines:4,parts:meLine},
+  5:{rows:[['Por la mañana tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.'],['Por la tarde tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.']]},
   4:{lines:4,parts:['Tengo',{o:CLASSES},{t:p=>p[1]==='una'?'a la':'a las'},{o:HOURS},{o:MINS},'.']},
   1:{rows:[['Mi amigo es',{o:ADJ_M},'.'],['Mi amigo es',{o:ADJ_M},'.'],['Mi amiga es',{o:ADJ_F},'.'],['Mi amiga es',{o:ADJ_F},'.']]},
   0:{lines:4,parts:['Mi',{o:FAM},'tiene',{o:[...SMALL,...TENS,'cien']},{o:ONES,pre:'y',when:p=>TENS.includes(p[1])},{t:p=>p[1]==='un'?'año.':'años.'}]}};
