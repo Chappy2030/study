@@ -87,7 +87,8 @@ dialog form{display:grid;gap:14px;padding:24px}
 .fill .ln.ok{border-color:#bfe8d5;background:#f6fcf9}
 .fill .num{font:600 13px "Hanken Grotesk",sans-serif;color:var(--mute);background:var(--panel);border-radius:999px;width:26px;height:26px;display:grid;place-items:center;margin-right:4px}
 .fill select{appearance:none;-webkit-appearance:none;font:600 18px "Hanken Grotesk",sans-serif;color:var(--blue);background:#eef3ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f5eff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center/11px;border:0;border-bottom:2px solid var(--blue);border-radius:8px 8px 2px 2px;min-height:40px;padding:4px 28px 4px 8px;cursor:pointer}
-.fill select:invalid{color:#7d8aa3;border-bottom-style:dashed}
+.fill select:has(option[value=""]:checked){color:#7d8aa3;border-bottom-style:dashed}
+.fill .bl{display:inline-flex;align-items:center;gap:6px}
 .fill select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -156,17 +157,25 @@ const TILES=[
 
 /* state: {out:[3 indexes], ans:{index:text}, t:last change} */
 const LKEY='study.board.spanish1';
-/* fill-in-the-blank boxes: a part is text, or an array of dropdown choices */
+/* fill-in-the-blank boxes. A part is: text; {o:[choices]} a dropdown; {o,when,pre} a dropdown that only shows
+   when when(pick) is true, with an optional word before it; {t:pick=>text} text that changes with the picks. */
 const FAM=['padre','papá','madre','mamá','padrastro','madrastra','abuelo','abuela','hermano','hermana','hermanastro','hermanastra','gemelo','gemela','hijo','hija','nieto','nieta','tío','tía','primo','prima','sobrino','sobrina','esposo','marido','esposa','mujer','mascota','perro','perra','gato','gata'];
+// ages: 1-29 are one word; "uno" becomes "un" and "veintiuno" becomes "veintiún" before años
+const SMALL=['un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiún','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
 const TENS=['treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
-const ONES=['uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve'];
+const ONES=['nada','un','dos','tres','cuatro','cinco','seis','siete','ocho','nueve'];
+const LABEL={nada:'—'};
 const FILL={
-  0:{lines:4,parts:['Mi',FAM,'tiene',TENS,'y',ONES,'años.']}};
-const blanks=n=>FILL[n].parts.filter(Array.isArray);
-const lineText=(n,pick)=>{let i=0;return FILL[n].parts.map(p=>Array.isArray(p)?pick[i++]:p).join(' ')};
-const lineDone=(n,pick)=>blanks(n).every((o,i)=>o.includes(pick?.[i]));
+  0:{lines:4,parts:['Mi',{o:FAM},'tiene',{o:[...SMALL,...TENS,'cien']},{o:ONES,pre:'y',when:p=>TENS.includes(p[1])},{t:p=>p[1]==='un'?'año.':'años.'}]}};
+const blanks=n=>FILL[n].parts.filter(p=>p.o);
+const shown=(b,pick)=>!b.when||b.when(pick||[]);
+const lineText=(n,pick)=>{let i=0;const w=[];
+  for(const p of FILL[n].parts){if(typeof p==='string')w.push(p);else if(p.t)w.push(p.t(pick));
+    else{const v=pick[i++];if(shown(p,pick)&&v!=='nada'){if(p.pre)w.push(p.pre);w.push(v)}}}
+  return w.join(' ')};
+const lineDone=(n,pick)=>blanks(n).every((b,i)=>!shown(b,pick)||b.o.includes(pick?.[i]));
 const tidyFill=f=>{const r={};if(f&&typeof f==='object')for(const[k,v]of Object.entries(f))if(FILL[k]&&Array.isArray(v))
-  r[k]=Array.from({length:FILL[k].lines},(_,l)=>blanks(k).map((o,i)=>o.includes(v[l]?.[i])?v[l][i]:''));return r};
+  r[k]=Array.from({length:FILL[k].lines},(_,l)=>blanks(k).map((b,i)=>b.o.includes(v[l]?.[i])?v[l][i]:''));return r};
 const tidy=b=>{const out=Array.isArray(b?.out)?[...new Set(b.out.filter(n=>Number.isInteger(n)&&n>=0&&n<9))].slice(0,3):[];
   const ans={};if(b?.ans&&typeof b.ans==='object')for(const[k,v]of Object.entries(b.ans))if(+k>=0&&+k<9&&typeof v==='string'&&v.trim())ans[k]=v.slice(0,2000);
   return{out,ans,fill:tidyFill(b?.fill),t:+b?.t||0}};
@@ -210,11 +219,18 @@ const dlg=$('#write'),ta=$('#wText');let cur=-1;
 const len=()=>{const n=ta.value.split('\n').filter(s=>s.trim()).length;$('#wLen').textContent=n?`${n} line${n===1?'':'s'}`:''};
 const fillEl=$('#wFill');
 function drawFill(n){const picks=B.fill[n]||[];
-  fillEl.innerHTML=Array.from({length:FILL[n].lines},(_,l)=>{let i=0;
-    return `<div class="ln${lineDone(n,picks[l])?' ok':''}" data-l="${l}"><span class="num">${l+1}</span>${FILL[n].parts.map(p=>{if(!Array.isArray(p))return `<span>${esc(p)}</span>`;const k=i++,v=picks[l]?.[k]||'';
-      return `<select required data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}</div>`}).join('')}
-fillEl.addEventListener('change',e=>{const ln=e.target.closest('.ln');if(!ln)return;
-  const pick=[...ln.querySelectorAll('select')].map(s=>s.value);ln.classList.toggle('ok',lineDone(cur,pick))});
+  fillEl.innerHTML=Array.from({length:FILL[n].lines},(_,l)=>{let i=0;const pk=picks[l]||[];
+    return `<div class="ln" data-l="${l}"><span class="num">${l+1}</span>${FILL[n].parts.map(p=>{
+      if(typeof p==='string')return `<span>${esc(p)}</span>`;
+      if(p.t)return `<span data-t></span>`;
+      const k=i++,v=pk[k]||'';
+      return `<span class="bl" data-k="${k}">${p.pre?`<span>${esc(p.pre)}</span> `:''}<select data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.o.map(o=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc(LABEL[o]||o)}</option>`).join('')}</select></span>`}).join('')}</div>`}).join('');
+  fillEl.querySelectorAll('.ln').forEach(syncLine)}
+function syncLine(ln){const n=cur,pick=[...ln.querySelectorAll('select')].map(s=>s.value);
+  blanks(n).forEach((b,k)=>{ln.querySelector(`.bl[data-k="${k}"]`).hidden=!shown(b,pick)});
+  const t=FILL[n].parts.filter(p=>p.t);ln.querySelectorAll('[data-t]').forEach((s,j)=>s.textContent=t[j].t(pick));
+  ln.classList.toggle('ok',lineDone(n,pick))}
+fillEl.addEventListener('change',e=>{const ln=e.target.closest('.ln');if(ln)syncLine(ln)});
 function openWrite(n){cur=n;$('#wTitle').textContent=TILES[n][0];$('#wPrompt').textContent=TILES[n][2];
   const f=!!FILL[n];fillEl.hidden=!f;$('#wEd').hidden=f;
   if(f)drawFill(n);else{ta.value=B.ans[n]||'';len()}
