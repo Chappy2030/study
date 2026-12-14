@@ -90,6 +90,7 @@ dialog form{display:grid;gap:14px;padding:24px}
 .fill select:has(option[value=""]:checked){color:#7d8aa3;border-bottom-style:dashed}
 .fill .bl{display:inline-flex;align-items:center;gap:6px}
 .fill .pun{margin-left:-4px}
+.fill .tr{color:var(--mute);font-size:16px;margin-left:4px}
 .fill select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -169,7 +170,13 @@ const LABEL={nada:'—'};
 // personality adjectives, Pg. 71-72: boy form and girl form
 const ADJ_M=['aburrido','divertido','amable','cariñoso','simpático','antipático','inteligente','bueno','malo','egoísta','interesante','cómico','gracioso','serio','tímido','extrovertido','perezoso','trabajador','travieso','paciente','ambicioso'];
 const ADJ_F=ADJ_M.map(a=>/o$/.test(a)?a.slice(0,-1)+'a':a==='trabajador'?'trabajadora':a);
+// physical description, Pg. 79-80: [Spanish boy form, girl form, English]
+const LOOKS=[['alto','alta','tall'],['bajo','baja','short'],['bonito','bonita','pretty'],['delgado','delgada','thin'],['feo','fea','ugly'],['gordo','gorda','fat'],['grande','grande','big'],['guapo','guapa','good-looking'],['pequeño','pequeña','small'],['fuerte','fuerte','strong'],['nuevo','nueva','new'],['viejo','vieja','old'],['moreno','morena','dark-haired'],['pelirrojo','pelirroja','red-haired'],['rubio','rubia','blond'],['castaño','castaña','brown-haired']];
+const SOY=[...new Set(LOOKS.flatMap(([m,f])=>[m,f]))],SOY_EN=Object.fromEntries(LOOKS.flatMap(([m,f,e])=>[[m,e],[f,e]]));
+const TENGO_EN={'el pelo corto':'short hair','el pelo largo':'long hair','el pelo lacio':'straight hair','el pelo rizado':'curly hair','los ojos cafés':'brown eyes','los ojos verdes':'green eyes','los ojos azules':'blue eyes'},TENGO=Object.keys(TENGO_EN);
+const meLine=['Yo',{o:['soy','tengo']},{o:SOY,when:p=>p[0]==='soy'},{o:TENGO,when:p=>p[0]==='tengo'},'.',{cls:'tr',t:p=>p[0]==='soy'&&SOY_EN[p[1]]?`= I am ${SOY_EN[p[1]]}.`:p[0]==='tengo'&&TENGO_EN[p[2]]?`= I have ${TENGO_EN[p[2]]}.`:''}];
 const FILL={
+  2:{lines:4,parts:meLine},
   1:{rows:[['Mi amigo es',{o:ADJ_M},'.'],['Mi amigo es',{o:ADJ_M},'.'],['Mi amiga es',{o:ADJ_F},'.'],['Mi amiga es',{o:ADJ_F},'.']]},
   0:{lines:4,parts:['Mi',{o:FAM},'tiene',{o:[...SMALL,...TENS,'cien']},{o:ONES,pre:'y',when:p=>TENS.includes(p[1])},{t:p=>p[1]==='un'?'año.':'años.'}]}};
 const partsOf=(n,l)=>FILL[n].rows?FILL[n].rows[l]:FILL[n].parts;
@@ -179,7 +186,7 @@ const shown=(b,pick)=>!b.when||b.when(pick||[]);
 const lineText=(n,pick,l)=>{let i=0;const w=[];
   for(const p of partsOf(n,l)){if(typeof p==='string')w.push(p);else if(p.t)w.push(p.t(pick));
     else{const v=pick[i++];if(shown(p,pick)&&v!=='nada'){if(p.pre)w.push(p.pre);w.push(v)}}}
-  return w.join(' ').replace(/ ([.,!?])/g,'$1')};
+  return w.filter(Boolean).join(' ').replace(/ ([.,!?])/g,'$1')};
 const lineDone=(n,pick,l)=>blanks(n,l).every((b,i)=>!shown(b,pick)||b.o.includes(pick?.[i]));
 const tidyFill=f=>{const r={};if(f&&typeof f==='object')for(const[k,v]of Object.entries(f))if(FILL[k]&&Array.isArray(v))
   r[k]=Array.from({length:linesOf(k)},(_,l)=>blanks(k,l).map((b,i)=>b.o.includes(v[l]?.[i])?v[l][i]:''));return r};
@@ -229,7 +236,7 @@ function drawFill(n){const picks=B.fill[n]||[];
   fillEl.innerHTML=Array.from({length:linesOf(n)},(_,l)=>{let i=0;const pk=picks[l]||[];
     return `<div class="ln" data-l="${l}"><span class="num">${l+1}</span>${partsOf(n,l).map(p=>{
       if(typeof p==='string')return `<span${/^[.,!?]$/.test(p)?' class="pun"':''}>${esc(p)}</span>`;
-      if(p.t)return `<span data-t></span>`;
+      if(p.t)return `<span data-t class="${p.cls||''}"></span>`;
       const k=i++,v=pk[k]||'';
       return `<span class="bl" data-k="${k}">${p.pre?`<span>${esc(p.pre)}</span> `:''}<select data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.o.map(o=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc(LABEL[o]||o)}</option>`).join('')}</select></span>`}).join('')}</div>`}).join('');
   fillEl.querySelectorAll('.ln').forEach(syncLine)}
