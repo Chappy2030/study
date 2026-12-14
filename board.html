@@ -61,7 +61,24 @@ main{padding:0 max(5vw,16px) 56px;margin-top:clamp(-70px,-7vw,-50px);position:re
 .step p{margin:2px 0 0;font-size:15px}
 .step button{font:700 15px "Nunito Sans",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--deep);background:transparent;color:var(--deep);cursor:pointer}
 .step button:hover{background:#ffffff66}
-.board.full .tile:not(.out){cursor:default}
+.tile .ans{display:block;white-space:pre-wrap;font-size:15px;line-height:1.4;color:var(--deep);background:color-mix(in srgb,var(--c) 10%,#fff);border-left:4px solid var(--c);border-radius:8px;padding:8px 10px;max-height:7.2em;overflow:hidden}
+.tile .ans:empty{display:none}
+.tile.written .tag{background:var(--c)}
+dialog{border:0;border-radius:24px;padding:0;width:min(560px,calc(100vw - 32px));box-shadow:0 30px 80px #0007;color:var(--deep)}
+dialog::backdrop{background:#221548bb}
+dialog form{display:grid;gap:12px;padding:24px;border-top:10px solid var(--c,var(--coral))}
+dialog h2{font:800 28px/1.1 Rubik,sans-serif;margin:0}
+dialog p{margin:0;color:#3b3160}
+dialog .lab{font-weight:700;font-size:14px}
+dialog textarea{font:17px/1.5 "Nunito Sans",sans-serif;width:100%;border:2px solid #d9d2ee;border-radius:14px;padding:12px;resize:vertical;color:var(--deep)}
+dialog textarea:focus{border-color:var(--c,var(--coral));outline:none}
+.keys{display:flex;flex-wrap:wrap;gap:6px}
+.keys button{min-width:44px;min-height:44px;border-radius:12px;border:1px solid #d9d2ee;background:#f6f3ff;font:700 18px "Nunito Sans",sans-serif;color:var(--deep);cursor:pointer}
+.keys button:hover{background:#ebe5ff}
+.acts{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}
+.acts button{min-height:46px;padding:0 22px;border-radius:999px;font:700 16px "Nunito Sans",sans-serif;cursor:pointer}
+.acts .ghost{background:#fff;border:2px solid #d9d2ee;color:var(--deep)}
+.acts .go{background:var(--c,var(--coral));border:0;color:#fff}
 @media(prefers-reduced-motion:reduce){.tile{transition:none}}
 @media print{body{background:#fff}header{background:#fff;color:var(--deep);padding:0 0 16px}.top,.elige,.step,.tile .tag,header::before,header::after,.rules{display:none}.sub{color:var(--deep)}main{margin:0;padding:0}.tile{box-shadow:none;border:2px solid var(--deep);border-top-width:8px;break-inside:avoid;min-height:200px}}
 </style>
@@ -82,6 +99,16 @@ main{padding:0 max(5vw,16px) 56px;margin-top:clamp(-70px,-7vw,-50px);position:re
     <div><b>Practice first</b><p>A grammar mistake sends you back to your seat to practice and try again later.</p></div>
   </div>
 </main>
+<dialog id="write" aria-labelledby="wTitle">
+  <form id="wForm">
+    <h2 id="wTitle"></h2>
+    <p id="wPrompt"></p>
+    <label for="wText" class="lab">Your sentences</label>
+    <textarea id="wText" rows="7" maxlength="2000" spellcheck="false" placeholder="Write each sentence on its own line"></textarea>
+    <div class="keys" role="group" aria-label="Spanish letters"><button type="button" data-ch="á">á</button><button type="button" data-ch="é">é</button><button type="button" data-ch="í">í</button><button type="button" data-ch="ó">ó</button><button type="button" data-ch="ú">ú</button><button type="button" data-ch="ñ">ñ</button><button type="button" data-ch="ü">ü</button><button type="button" data-ch="¿">¿</button><button type="button" data-ch="¡">¡</button></div>
+    <div class="acts"><button type="button" id="wCancel" class="ghost">Cancel</button><button type="submit" class="go">Save</button></div>
+  </form>
+</dialog>
 <script>
 {
 const ICONS={
@@ -110,7 +137,7 @@ const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(out))}catch(e){}};
 const boardEl=document.getElementById('board'),stepEl=document.getElementById('step'),badge=document.querySelector('.elige');
 boardEl.innerHTML=TILES.map(([t,i,c,p,pg],n)=>`<button type="button" class="tile" data-n="${n}" style="--c:${c}">
   <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg></div>
-  <h2>${t}</h2><p>${p}</p>${pg?`<span class="pg">${pg}</span>`:''}
+  <h2>${t}</h2><p>${p}</p><span class="ans"></span>${pg?`<span class="pg">${pg}</span>`:''}
   <span class="tag"></span>
   <span class="x" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M8 8L92 92M92 8L8 92" vector-effect="non-scaling-stroke"/></svg></span></button>`).join('');
 function draw(){
@@ -118,17 +145,42 @@ function draw(){
   boardEl.classList.toggle('full',full);
   boardEl.querySelectorAll('.tile').forEach(b=>{const n=+b.dataset.n,o=out.includes(n);
     b.classList.toggle('out',o);b.classList.toggle('keep',full&&!o);
-    b.querySelector('.tag').textContent=o?'Removed':full?'Doing':'';
+    const a=(ans[n]||'').trim(),w=full&&!o&&!!a;
+    b.classList.toggle('written',w);
+    b.querySelector('.ans').textContent=full&&!o?a:'';
+    b.querySelector('.tag').textContent=o?'Removed':w?'Written ✓':full?'Tap to write':'';
     b.setAttribute('aria-pressed',o);
-    b.setAttribute('aria-label',`${TILES[n][0]}: ${o?'removed, tap to bring back':full?'one of your 6':'tap to remove'}`)});
-  badge.innerHTML=full?'<b>6</b><span>ready</span>':`<b>${left}</b><span>to remove</span>`;
+    b.setAttribute('aria-label',`${TILES[n][0]}: ${o?'removed, tap to bring back':full?(w?'written, tap to edit':'tap to write your sentences'):'tap to remove'}`)});
+  const done=TILES.filter((_,n)=>!out.includes(n)&&(ans[n]||'').trim()).length;
+  badge.innerHTML=full?`<b>${done}</b><span>of 6 written</span>`:`<b>${left}</b><span>to remove</span>`;
   stepEl.innerHTML=full
-    ?`<div><b>Your 6 boxes are set</b><p>Practice these out loud. Tap a crossed-out box to bring it back.</p></div><button type="button" id="reset">Start over</button>`
+    ?`<div><b>${done>=6?'All 6 written. Now practice out loud!':'Step 2: write your sentences'}</b><p>${done>=6?'Tap any box to fix it.':'Tap a box to write in it.'} Tap a crossed-out box to bring it back.</p></div><button type="button" id="reset">Start over</button>`
     :`<div><b>Step 1: remove ${left} box${left===1?'':'es'}</b><p>Tap the ${out.length?'':'3 '}box${left===1?'':'es'} you don't want to do. The 6 left are the ones you'll practice.</p></div>${out.length?'<button type="button" id="reset">Start over</button>':''}`;
 }
 boardEl.addEventListener('click',e=>{const b=e.target.closest('.tile');if(!b)return;const n=+b.dataset.n;
-  if(out.includes(n))out=out.filter(x=>x!==n);else if(out.length<3)out.push(n);else return;
+  if(out.includes(n))out=out.filter(x=>x!==n);else if(out.length<3)out.push(n);else return openWrite(n);
   keep();draw()});
+/* Step 2: write sentences in a kept box */
+const AKEY='study.board.spanish1.ans';
+let ans={};try{const v=JSON.parse(localStorage.getItem(AKEY)||'{}');if(v&&typeof v==='object')ans=v}catch(e){}
+const dlg=document.getElementById('write'),ta=document.getElementById('wText');let cur=-1;
+function openWrite(n){
+  cur=n;const[t,,c,p]=TILES[n];
+  dlg.style.setProperty('--c',c);
+  document.getElementById('wTitle').textContent=t;
+  document.getElementById('wPrompt').textContent=p;
+  ta.value=ans[n]||'';
+  try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}
+  ta.focus();
+}
+const closeWrite=()=>{try{dlg.close()}catch(e){dlg.removeAttribute('open')}};
+document.getElementById('wForm').addEventListener('submit',e=>{e.preventDefault();
+  const v=ta.value.slice(0,2000);if(v.trim())ans[cur]=v;else delete ans[cur];
+  try{localStorage.setItem(AKEY,JSON.stringify(ans))}catch(e){}
+  closeWrite();draw()});
+document.getElementById('wCancel').addEventListener('click',closeWrite);
+document.querySelectorAll('[data-ch]').forEach(b=>b.addEventListener('click',()=>{
+  const s=ta.selectionStart,en=ta.selectionEnd;ta.setRangeText(b.dataset.ch,s,en,'end');ta.focus()}));
 stepEl.addEventListener('click',e=>{if(e.target.id==='reset'){out=[];keep();draw()}});
 draw();
 document.getElementById('print').addEventListener('click',()=>{try{window.print()}catch(e){}});
