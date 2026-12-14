@@ -692,7 +692,7 @@ function renderAcct(){
 }
 function openAuth(){
   renderAcct();$('#aMsg').textContent='';
-  if(!cloud&&location.protocol==='http:'&&location.hostname!=='localhost')$('#aMsg').textContent='This page isn\'t on a secure connection yet. Wait until the address starts with https:// before signing in.';
+  if(!cloud&&location.protocol==='http:'&&location.hostname!=='localhost')$('#aMsg').textContent='Sign-in only works on https://study.chappy.fish, which isn\'t ready yet. Until then your cards save in this browser.';
   const d=$('#auth');if(!d.open)d.showModal();(authStep==='mfa'?$('#aCode'):cloud?$('#aClose'):$('#aUser')).focus();
 }
 async function afterSignIn(){
@@ -705,7 +705,9 @@ $('#acctBtn').addEventListener('click',openAuth);
 $('#aClose').addEventListener('click',()=>$('#auth').close());
 $('#aOut').addEventListener('click',async()=>{$('#auth').close();if(dirty)await push();sb.auth.signOut().finally(toLocal)});
 $('#authForm').addEventListener('submit',async e=>{
-  e.preventDefault();if(authBusy||!sb)return;authBusy=true;$('#aBtn').disabled=true;$('#aMsg').textContent='One moment…';
+  e.preventDefault();if(authBusy||!sb)return;
+  if(location.protocol==='http:'&&location.hostname!=='localhost'){$('#aMsg').textContent='Sign-in only works on the secure address, https://study.chappy.fish. It isn\'t ready yet: GitHub is still setting up the certificate. You can keep studying here; your cards save in this browser.';return}
+  authBusy=true;$('#aBtn').disabled=true;$('#aMsg').textContent='One moment…';
   try{
     if(authStep==='mfa'){
       const code=$('#aCode').value.replace(/\s/g,'');if(!/^\d{6}$/.test(code))throw{code:'need_code'};
