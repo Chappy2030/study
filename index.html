@@ -471,8 +471,10 @@ $('#tModes').addEventListener('click',e=>{const b=e.target.closest('button');if(
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b&&!b.closest('#today,#review,#quiz'))show(b.dataset.go)});
 
 /* backup */
-$('#exp').addEventListener('click',()=>{
-  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+$('#exp').addEventListener('click',async()=>{
+  const data=JSON.stringify(S,null,1),filename=`study-backup-${dkey()}.json`;
+  if(window.claude?.use){try{const dl=await window.claude.use('downloads');if(dl){await dl.save({filename,data});return}}catch(e){toast('Backup not saved');return}}
+  const blob=new Blob([data],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`study-backup-${dkey()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 });
 $('#imp').addEventListener('change',async e=>{
