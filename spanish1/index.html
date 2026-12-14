@@ -176,12 +176,13 @@ const SOY=[...new Set(LOOKS.flatMap(([m,f])=>[m,f]))],SOY_EN=Object.fromEntries(
 const TENGO_EN={'el pelo corto':'short hair','el pelo largo':'long hair','el pelo lacio':'straight hair','el pelo rizado':'curly hair','los ojos cafés':'brown eyes','los ojos verdes':'green eyes','los ojos azules':'blue eyes'},TENGO=Object.keys(TENGO_EN);
 const meLine=['Yo',{o:['soy','tengo']},{o:SOY,when:p=>p[0]==='soy'},{o:TENGO,when:p=>p[0]==='tengo'},'.',{cls:'tr',t:p=>p[0]==='soy'&&SOY_EN[p[1]]?`= I am ${SOY_EN[p[1]]}.`:p[0]==='tengo'&&TENGO_EN[p[2]]?`= I have ${TENGO_EN[p[2]]}.`:''}];
 // class times
-const CLASSES=['arte','ciencias','educación física','español','historia','inglés','matemáticas','música','tecnología'];
+const CLASSES=['arte','ciencias','educación física','español','estudios sociales','historia','inglés','matemáticas','música']; // the user's class word bank
 const HOURS=['una','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce'];
 const MINS=['en punto','y cinco','y diez','y cuarto','y veinte','y veinticinco','y media'];
 const FILL={
   2:{lines:4,parts:meLine},
   5:{rows:[['Por la mañana tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.'],['Por la tarde tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.']]},
+  6:{rows:[['La clase de',{o:CLASSES},'es difícil para mí.'],['La clase de',{o:CLASSES},'es difícil para mí.'],['La clase de',{o:CLASSES},'es fácil para mí.'],['La clase de',{o:CLASSES},'es fácil para mí.']]},
   4:{lines:4,parts:['Tengo',{o:CLASSES},{t:p=>p[1]==='una'?'a la':'a las'},{o:HOURS},{o:MINS},'.']},
   1:{rows:[['Mi amigo es',{o:ADJ_M},'.'],['Mi amigo es',{o:ADJ_M},'.'],['Mi amiga es',{o:ADJ_F},'.'],['Mi amiga es',{o:ADJ_F},'.']]},
   0:{lines:4,parts:['Mi',{o:FAM},'tiene',{o:[...SMALL,...TENS,'cien']},{o:ONES,pre:'y',when:p=>TENS.includes(p[1])},{t:p=>p[1]==='un'?'año.':'años.'}]}};
