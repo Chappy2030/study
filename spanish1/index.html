@@ -70,7 +70,7 @@ p{margin:0}
 .rules .card{padding:16px 18px}
 .rules b{display:block;margin-bottom:2px}
 
-dialog{border:1px solid var(--line);border-radius:20px;padding:0;width:min(600px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px #0b132440}
+dialog{border:1px solid var(--line);border-radius:20px;padding:0;width:min(680px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px #0b132440}
 dialog::backdrop{background:#0b132455}
 dialog form{display:grid;gap:14px;padding:24px}
 .ed{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;transition:border-color .15s,box-shadow .15s}
@@ -82,6 +82,13 @@ dialog form{display:grid;gap:14px;padding:24px}
 .keys button:hover{background:#fff}
 .keys span{margin-left:auto;align-self:center;font-size:13px;color:var(--mute);padding-right:4px}
 .acts{display:flex;justify-content:flex-end;gap:10px}
+.fill{display:grid;gap:10px}
+.fill .ln{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:18px;line-height:1.4;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.fill .ln.ok{border-color:#bfe8d5;background:#f6fcf9}
+.fill .num{font:600 13px "Hanken Grotesk",sans-serif;color:var(--mute);background:var(--panel);border-radius:999px;width:26px;height:26px;display:grid;place-items:center;margin-right:4px}
+.fill select{appearance:none;-webkit-appearance:none;font:600 18px "Hanken Grotesk",sans-serif;color:var(--blue);background:#eef3ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231f5eff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center/11px;border:0;border-bottom:2px solid var(--blue);border-radius:8px 8px 2px 2px;min-height:40px;padding:4px 28px 4px 8px;cursor:pointer}
+.fill select:invalid{color:#7d8aa3;border-bottom-style:dashed}
+.fill select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{.glow::before,.btn,.sync,.step,.rules,.tag{display:none!important}body{background:#fff}.tile{box-shadow:none;break-inside:avoid}}
@@ -110,9 +117,10 @@ footer{padding-bottom:40px}
 <footer class="band"><div class="wrap"><p class="small mute">Part of <a href="../" style="color:inherit">Study</a>.</p></div></footer>
 
 <dialog id="write" aria-labelledby="wTitle">
-  <form id="wForm">
+  <form id="wForm" novalidate>
     <div><h2 id="wTitle"></h2><p class="mute" id="wPrompt" style="margin-top:6px"></p></div>
-    <div class="ed">
+    <div class="fill" id="wFill" hidden></div>
+    <div class="ed" id="wEd">
       <textarea id="wText" maxlength="2000" spellcheck="false" aria-label="Your sentences" placeholder="Write each sentence on its own line"></textarea>
       <div class="keys" role="group" aria-label="Add a Spanish letter"><button type="button">á</button><button type="button">é</button><button type="button">í</button><button type="button">ó</button><button type="button">ú</button><button type="button">ñ</button><button type="button">ü</button><button type="button">¿</button><button type="button">¡</button><span id="wLen"></span></div>
     </div>
@@ -148,9 +156,20 @@ const TILES=[
 
 /* state: {out:[3 indexes], ans:{index:text}, t:last change} */
 const LKEY='study.board.spanish1';
+/* fill-in-the-blank boxes: a part is text, or an array of dropdown choices */
+const FAM=['padre','papá','madre','mamá','padrastro','madrastra','abuelo','abuela','hermano','hermana','hermanastro','hermanastra','gemelo','gemela','hijo','hija','nieto','nieta','tío','tía','primo','prima','sobrino','sobrina','esposo','marido','esposa','mujer','mascota','perro','perra','gato','gata'];
+const TENS=['treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+const ONES=['uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve'];
+const FILL={
+  0:{lines:4,parts:['Mi',FAM,'tiene',TENS,'y',ONES,'años.']}};
+const blanks=n=>FILL[n].parts.filter(Array.isArray);
+const lineText=(n,pick)=>{let i=0;return FILL[n].parts.map(p=>Array.isArray(p)?pick[i++]:p).join(' ')};
+const lineDone=(n,pick)=>blanks(n).every((o,i)=>o.includes(pick?.[i]));
+const tidyFill=f=>{const r={};if(f&&typeof f==='object')for(const[k,v]of Object.entries(f))if(FILL[k]&&Array.isArray(v))
+  r[k]=Array.from({length:FILL[k].lines},(_,l)=>blanks(k).map((o,i)=>o.includes(v[l]?.[i])?v[l][i]:''));return r};
 const tidy=b=>{const out=Array.isArray(b?.out)?[...new Set(b.out.filter(n=>Number.isInteger(n)&&n>=0&&n<9))].slice(0,3):[];
   const ans={};if(b?.ans&&typeof b.ans==='object')for(const[k,v]of Object.entries(b.ans))if(+k>=0&&+k<9&&typeof v==='string'&&v.trim())ans[k]=v.slice(0,2000);
-  return{out,ans,t:+b?.t||0}};
+  return{out,ans,fill:tidyFill(b?.fill),t:+b?.t||0}};
 let B;
 try{B=tidy(JSON.parse(localStorage.getItem(LKEY)))}catch(e){B=tidy(null)}
 if(!B.t){ // carry over picks and answers from the earlier version of this board
@@ -169,7 +188,8 @@ function draw(){
   const done=kept.filter(n=>B.ans[n]).length;
   boardEl.querySelectorAll('.tile').forEach(b=>{const n=+b.dataset.n,o=B.out.includes(n),a=B.ans[n]||'',w=full&&!o&&!!a;
     b.classList.toggle('out',o);b.classList.toggle('keep',full&&!o&&!a);b.classList.toggle('done',w);
-    b.querySelector('.tag').textContent=o?'Removed':w?'Written ✓':full?'Tap to write':'Tap to remove';
+    const part=!w&&FILL[n]&&(B.fill[n]||[]).some(p=>p.some(Boolean));
+    b.querySelector('.tag').textContent=o?'Removed':w?'Written ✓':part?'Keep going':full?(FILL[n]?'Tap to fill in':'Tap to write'):'Tap to remove';
     const an=b.querySelector('.ans');an.hidden=!(full&&!o&&a);an.textContent=a;
     b.setAttribute('aria-label',`${TILES[n][0]}. ${o?'Removed. Tap to bring it back.':full?(w?'Written. Tap to edit.':'Tap to write your sentences.'):'Tap to remove.'}`)});
   $('#count').textContent=full?done:left;
@@ -188,12 +208,27 @@ $('#print').addEventListener('click',()=>{try{print()}catch(e){}});
 /* writing */
 const dlg=$('#write'),ta=$('#wText');let cur=-1;
 const len=()=>{const n=ta.value.split('\n').filter(s=>s.trim()).length;$('#wLen').textContent=n?`${n} line${n===1?'':'s'}`:''};
-function openWrite(n){cur=n;$('#wTitle').textContent=TILES[n][0];$('#wPrompt').textContent=TILES[n][2];ta.value=B.ans[n]||'';len();
-  try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
+const fillEl=$('#wFill');
+function drawFill(n){const picks=B.fill[n]||[];
+  fillEl.innerHTML=Array.from({length:FILL[n].lines},(_,l)=>{let i=0;
+    return `<div class="ln${lineDone(n,picks[l])?' ok':''}" data-l="${l}"><span class="num">${l+1}</span>${FILL[n].parts.map(p=>{if(!Array.isArray(p))return `<span>${esc(p)}</span>`;const k=i++,v=picks[l]?.[k]||'';
+      return `<select required data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}</select>`}).join('')}</div>`}).join('')}
+fillEl.addEventListener('change',e=>{const ln=e.target.closest('.ln');if(!ln)return;
+  const pick=[...ln.querySelectorAll('select')].map(s=>s.value);ln.classList.toggle('ok',lineDone(cur,pick))});
+function openWrite(n){cur=n;$('#wTitle').textContent=TILES[n][0];$('#wPrompt').textContent=TILES[n][2];
+  const f=!!FILL[n];fillEl.hidden=!f;$('#wEd').hidden=f;
+  if(f)drawFill(n);else{ta.value=B.ans[n]||'';len()}
+  try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}
+  if(f)fillEl.querySelector('select')?.focus();else{ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}}
 const closeWrite=()=>{try{dlg.close()}catch(e){dlg.removeAttribute('open')}};
 ta.addEventListener('input',len);
-$('#wForm').addEventListener('submit',e=>{e.preventDefault();const v=ta.value.replace(/\s+$/,'').slice(0,2000);
-  if(v.trim())B.ans[cur]=v;else delete B.ans[cur];closeWrite();changed()});
+$('#wForm').addEventListener('submit',e=>{e.preventDefault();
+  if(FILL[cur]){ // keep every pick; the box counts as written once every sentence is complete
+    const picks=[...fillEl.querySelectorAll('.ln')].map(ln=>[...ln.querySelectorAll('select')].map(s=>s.value));
+    B.fill[cur]=picks;const all=picks.every(p=>lineDone(cur,p));
+    if(all)B.ans[cur]=picks.map(p=>lineText(cur,p)).join('\n');else delete B.ans[cur];
+  }else{const v=ta.value.replace(/\s+$/,'').slice(0,2000);if(v.trim())B.ans[cur]=v;else delete B.ans[cur]}
+  closeWrite();changed()});
 $('#wCancel').addEventListener('click',closeWrite);
 dlg.querySelectorAll('.keys button').forEach(b=>b.addEventListener('click',()=>{ta.setRangeText(b.textContent,ta.selectionStart,ta.selectionEnd,'end');ta.focus();len()}));
 
