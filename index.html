@@ -212,7 +212,7 @@ const show=v=>{
   if(v==='review')startReview();
   if(v==='quiz')startQuiz();
   if(v==='decks')renderDecks();
-  if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);
+  try{if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}catch(e){}
 };
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
 addEventListener('hashchange',()=>show(location.hash.slice(1)));
