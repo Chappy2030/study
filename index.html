@@ -96,6 +96,18 @@ main section[hidden]{display:none}
 .dial span{position:relative;z-index:1;font:600 clamp(48px,10vw,68px)/1 var(--serif);font-variant-numeric:tabular-nums}
 .dial small{position:absolute;z-index:1;bottom:28%;color:var(--mute)}
 
+/* admin */
+.news{margin-bottom:16px;padding:14px 18px;border-radius:14px;background:#fff7e0;border:1px solid #f5d27a;color:#5a3d00;font-weight:500;white-space:pre-wrap}
+.viewbar{position:sticky;top:8px;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px;padding:10px 10px 10px 18px;border-radius:14px;background:var(--red);color:#fff}
+.viewbar .btn{color:var(--ink)}
+.utable{width:100%;border-collapse:collapse;font-size:15px}
+.utable th{text-align:left;font-size:13px;color:var(--mute);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+.utable td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.utable td.n{font-variant-numeric:tabular-nums}
+.shared{border-style:dashed}
+.pill{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:#eef3ff;color:var(--blue);font-weight:600}
+@media(max-width:700px){.utable thead{display:none}.utable tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.utable td{border:0;padding:2px 0}}
+
 /* finals */
 .nextx{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0b1a3a,#1f5eff);color:#fff;border:0;padding:28px}
 .nextx .mute{color:#c9d6ff}
@@ -125,16 +137,20 @@ footer{padding-bottom:40px}
     <button data-v="decks">Decks</button>
     <button data-v="finals">Finals</button>
     <button data-v="focus">Focus</button>
+    <button data-v="admin" id="navAdmin" hidden>Admin</button>
   </nav>
   <button class="btn" id="acctBtn" hidden>Sign in</button>
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap">
+  <div class="news" id="news" hidden><span id="newsTxt"></span></div>
+  <div class="viewbar" id="viewBar" hidden><span>You're viewing and editing <b id="viewWho"></b>'s data. Changes save to their account.</span><button class="btn sm" id="viewDone">Back to my account</button></div>
   <section id="today"></section>
   <section id="review" hidden></section>
   <section id="quiz" hidden></section>
   <section id="decks" hidden></section>
   <section id="finals" hidden></section>
+  <section id="admin" hidden></section>
   <section id="focus" hidden>
     <div class="card timer">
       <div class="row" id="tModes">
@@ -167,7 +183,8 @@ footer{padding-bottom:40px}
       <label class="l" id="aPassL">Password<input class="f" id="aPass" type="password" autocomplete="current-password" maxlength="200"></label>
       <label class="l" id="aCodeL" hidden>6-digit code from your authenticator app<input class="f" id="aCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
     </div>
-    <div id="authOut" hidden><p>Signed in as <b id="aWho"></b>. Everything you study saves to your account.</p></div>
+    <div id="authOut" hidden><p>Signed in as <b id="aWho"></b>. Everything you study saves to your account.</p>
+      <p class="small" id="aAdmin" hidden style="margin-top:8px">This is an admin account. Admin tools only work after you turn on 2-step sign-in at money.chappy.fish and sign in here again with the code.</p></div>
     <p class="small" id="aMsg" role="status"></p>
     <div class="row" style="justify-content:space-between">
       <a class="link small" id="aHelp" href="https://money.chappy.fish/" target="_blank" rel="noopener">No account, or forgot your password?</a>
@@ -205,8 +222,9 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!Array.isArray(S.decks))S=sample();
 S.log||={};S.focus||={};S.exams||=[];
-let cloud=null;
-const save=()=>{try{localStorage.setItem(cloud?'study.acct':KEY,JSON.stringify(S))}catch(e){if(!cloud)toast('Could not save in this browser')}if(cloud)pushSoon()};
+let cloud=null,viewing=null,admin=null,shared=[];
+const target=()=>viewing?.uid||cloud.uid;
+const save=()=>{if(!viewing)try{localStorage.setItem(cloud?'study.acct':KEY,JSON.stringify(S))}catch(e){if(!cloud)toast('Could not save in this browser')}if(cloud)pushSoon()};
 let pushSoon=()=>{};
 
 let tt;
@@ -241,9 +259,9 @@ const logIt=()=>{const k=dkey();S.log[k]=(S.log[k]||0)+1};
 const streak=()=>{let n=0;const d=new Date();if(!S.log[dkey(d)])d.setDate(d.getDate()-1);while(S.log[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n};
 
 /* views */
-const views=['today','review','quiz','decks','finals','focus'];
+const views=['today','review','quiz','decks','finals','focus','admin'];
 const show=v=>{
-  if(!views.includes(v))v='today';
+  if(!views.includes(v)||(v==='admin'&&!admin?.active))v='today';
   views.forEach(x=>$('#'+x).hidden=x!==v);
   document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(v==='today')renderToday();
@@ -251,6 +269,7 @@ const show=v=>{
   if(v==='quiz')startQuiz();
   if(v==='decks')renderDecks();
   if(v==='finals')renderFinals();
+  if(v==='admin')renderAdmin();
   try{if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}catch(e){}
 };
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
@@ -296,7 +315,14 @@ function renderToday(){
       <div class="row"><button class="btn sm pri" data-rev="${esc(d.id)}"${n?'':' disabled'}>Review</button><button class="btn sm" data-qz="${esc(d.id)}">Quiz</button><button class="btn sm" data-ed="${esc(d.id)}">Edit</button></div>
     </div>`}).join('')}
     <button class="card btn" style="min-height:150px;border-style:dashed;box-shadow:none;border-radius:18px" id="newDeck">+ New deck</button>
-  </div>`;
+  </div>
+  ${shared.length&&!viewing?`<h2 style="margin-top:28px">Shared decks</h2><p class="mute small">Made for everyone by the admin. Add one to study it with your own progress.</p>
+  <div class="grid" style="margin-top:12px">${shared.map(s=>{const mine=deckById(s.id),fresh=mine?s.data.cards.filter(c=>{const m=mine.cards.find(x=>x.id===c.id);return !m||m.q!==c.q||m.a!==c.a}).length:0;return`
+    <div class="card deck shared">
+      <div class="row" style="justify-content:space-between"><h3>${esc(s.data.name)}</h3><span class="pill">Shared</span></div>
+      <p class="mute">${s.data.cards.length} cards</p>
+      <div class="row">${mine?(fresh?`<button class="btn sm pri" data-sget="${esc(s.id)}">Get ${fresh} update${fresh===1?'':'s'}</button>`:'<span class="small mute">In your decks</span>'):`<button class="btn sm pri" data-sget="${esc(s.id)}">Add to my decks</button>`}</div>
+    </div>`}).join('')}</div>`:''}`;
 }
 $('#today').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -305,6 +331,7 @@ $('#today').addEventListener('click',e=>{
   if(b.dataset.qz){cur=b.dataset.qz;show('quiz')}
   if(b.dataset.ed){cur=b.dataset.ed;show('decks')}
   if(b.id==='newDeck')deckDialog();
+  if(b.dataset.sget)getShared(b.dataset.sget);
 });
 
 /* review */
@@ -425,7 +452,7 @@ function renderDecks(){
       <button class="btn" id="nd" style="margin-top:6px">+ New deck</button></div>
     <div>${d?`
       <div class="card">
-        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button></div></div>
+        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button>${admin?.active&&!viewing?(shared.some(s=>s.id===d.id)?'<button class="btn sm pri" id="shr">Update shared copy</button><button class="btn sm" id="unshr">Unshare</button>':'<button class="btn sm pri" id="shr">Share with everyone</button>'):''}</div></div>
         ${d.sample?'<p class="small mute">Example deck. Edit or delete it any time.</p>':''}
         <form id="add" class="row" style="margin-top:14px;align-items:end">
           <label class="l" style="flex:1 1 200px">Front<textarea class="f" id="aq" rows="2" style="min-height:60px" required></textarea></label>
@@ -447,6 +474,8 @@ $('#decks').addEventListener('click',e=>{
   else if(b.id==='nd'||b.id==='nd2')deckDialog();
   else if(b.id==='rn')deckDialog(d);
   else if(b.id==='bulk')bulkDialog(d);
+  else if(b.id==='shr')shareDeck(d);
+  else if(b.id==='unshr')ask(`Stop sharing “${d.name}”? People who already added it keep their copy.`,'Unshare',()=>unshareDeck(d.id));
   else if(b.id==='del')ask(`Delete “${d.name}” and its ${d.cards.length} cards?`,'Delete',()=>{S.decks=S.decks.filter(x=>x!==d);cur=S.decks[0]?.id;save();renderDecks();toast('Deck deleted')});
   else if(b.dataset.e)cardDialog(d,d.cards.find(c=>c.id===b.dataset.e));
   else if(b.dataset.x){const i=d.cards.findIndex(c=>c.id===b.dataset.x);lastDel={d,c:d.cards[i],i};d.cards.splice(i,1);save();renderDecks();undoToast()}
@@ -617,13 +646,13 @@ pushSoon=()=>{dirty=true;clearTimeout(pushT);pushT=setTimeout(push,800)};
 async function push(){
   if(!cloud||pushing||!dirty)return;pushing=true;dirty=false;status('Saving…');
   try{
-    const{data,error}=await sb.from('study_state').upsert({user_id:cloud.uid,data:S},{onConflict:'user_id'}).select('updated_at').single();
+    const{data,error}=await sb.from('study_state').upsert({user_id:target(),data:S},{onConflict:'user_id'}).select('updated_at').single();
     if(error)throw error;seen=data.updated_at;status(syncedMsg());
   }catch(e){dirty=true;status('Not saved yet. '+friendly(e)+' Trying again shortly.');pushT=setTimeout(push,15000)}
   pushing=false;if(dirty&&cloud)pushSoon();
 }
 async function pull(){
-  const{data,error}=await sb.from('study_state').select('data,updated_at').maybeSingle();
+  const{data,error}=await sb.from('study_state').select('data,updated_at').eq('user_id',target()).maybeSingle();
   if(error)throw error;return data;
 }
 const rerender=()=>{const v=views.find(x=>!$('#'+x).hidden);if(v==='today')renderToday();if(v==='decks')renderDecks();if(v==='finals')renderFinals()};
@@ -641,10 +670,12 @@ async function toCloud(user){
   if(moved||!row){save()}else{try{localStorage.setItem('study.acct',JSON.stringify(S))}catch(e){}status(syncedMsg())}
   rerender();
   if(moved)toast(`Moved ${moved} card${moved===1?'':'s'} from this browser into your account`);
+  loadExtras();
 }
 function toLocal(){
   if(!cloud)return;
-  cloud=null;dirty=false;clearTimeout(pushT);
+  cloud=null;dirty=false;clearTimeout(pushT);viewing=null;admin=null;shared=[];$('#navAdmin').hidden=true;$('#viewBar').hidden=true;
+  if(!$('#admin').hidden)show('today');
   try{localStorage.removeItem('study.acct')}catch(e){}
   S=clean(sample());cur=S.decks[0]?.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   renderAcct();rerender();status('Saved in this browser.');
@@ -657,6 +688,7 @@ function renderAcct(){
   $('#aUserL').hidden=$('#aPassL').hidden=mfa;$('#aCodeL').hidden=!mfa;
   $('#aBtn').hidden=!!cloud;$('#aBtn').textContent=mfa?'Verify':'Sign in';$('#aOut').hidden=!cloud;
   if(cloud)$('#aWho').textContent=cloud.email||'your account';
+  $('#aAdmin').hidden=!(cloud&&admin?.listed&&!admin.active);
 }
 function openAuth(){
   renderAcct();$('#aMsg').textContent='';
@@ -704,12 +736,107 @@ function initAuth(){
     else if(ev==='INITIAL_SESSION'&&session)afterSignIn().catch(()=>status('Couldn\'t restore your sign-in. Sign in again.'));
     else if(ev==='INITIAL_SESSION'&&!session&&localStorage.getItem('study.acct')){try{localStorage.removeItem('study.acct')}catch(e){}S=JSON.parse(localStorage.getItem(KEY)||'null')||sample();S=clean(S);cur=S.decks[0]?.id;rerender()}
   },0)});
+  loadNews();
   const sync=async()=>{
-    if(!cloud||document.hidden||dirty||pushing)return;
+    if(document.hidden)return;
+    loadNews();if(cloud)loadShared();
+    if(!cloud||dirty||pushing)return;
     try{const row=await pull();if(row&&row.updated_at!==seen&&!dirty){seen=row.updated_at;S=clean(row.data);try{localStorage.setItem('study.acct',JSON.stringify(S))}catch(e){}rerender()}}catch(e){}
   };
   setInterval(sync,60000);document.addEventListener('visibilitychange',sync);
 }
+/* shared decks, announcements, admin (the server checks admin rights on every call) */
+async function loadNews(){
+  if(!sb)return;
+  try{const{data}=await sb.from('study_news').select('message').eq('id','main').maybeSingle();
+    $('#newsTxt').textContent=data?.message||'';$('#news').hidden=!data?.message}catch(e){}
+}
+async function loadShared(){
+  if(!cloud)return;
+  try{const{data,error}=await sb.from('study_shared').select('id,data,updated_at').order('updated_at',{ascending:false});if(error)throw error;
+    shared=data.filter(s=>s.data&&typeof s.data.name==='string'&&Array.isArray(s.data.cards));
+    const v=views.find(x=>!$('#'+x).hidden);if(v==='today'||v==='admin'||v==='decks')rerender()}catch(e){}
+}
+async function loadExtras(){
+  loadShared();loadNews();
+  try{const{data,error}=await sb.rpc('study_am_admin');if(error)throw error;admin=data}catch(e){admin=null}
+  $('#navAdmin').hidden=!admin?.active;renderAcct();
+  if(admin?.listed&&!admin.active)toast('Admin tools need 2-step sign-in');
+}
+function getShared(id){
+  const s=shared.find(x=>x.id===id);if(!s)return;
+  let d=deckById(id),n=0;
+  if(!d){d={id,name:s.data.name,cards:[]};S.decks.push(d)}
+  for(const c of s.data.cards){
+    const m=d.cards.find(x=>x.id===c.id);
+    if(!m){d.cards.push({id:c.id,q:c.q,a:c.a,due:0,ivl:0,ease:2.5,reps:0,lapses:0});n++}
+    else if(m.q!==c.q||m.a!==c.a){m.q=c.q;m.a=c.a;n++}
+  }
+  save();rerender();toast(`${s.data.name}: ${n} card${n===1?'':'s'} added or updated`);
+}
+async function shareDeck(d){
+  try{const{error}=await sb.from('study_shared').upsert({id:d.id,data:{name:d.name,cards:d.cards.map(c=>({id:c.id,q:c.q,a:c.a}))}},{onConflict:'id'});if(error)throw error;
+    await loadShared();renderDecks();toast('Shared with everyone')}catch(e){toast('Not shared. '+(e.code==='42501'?'Admin rights needed.':friendly(e)))}
+}
+async function unshareDeck(id){
+  try{const{error}=await sb.from('study_shared').delete().eq('id',id);if(error)throw error;await loadShared();rerender();toast('No longer shared')}catch(e){toast('Couldn\'t unshare. '+friendly(e))}
+}
+let users=[];
+const ago=t=>{if(!t)return'never';const d=Math.floor((Date.now()-new Date(t))/DAY);return d<=0?'today':d===1?'yesterday':d+' days ago'};
+async function renderAdmin(){
+  const el=$('#admin');
+  el.innerHTML='<div class="card"><p class="mute">Loading accounts…</p></div>';
+  try{const{data,error}=await sb.rpc('study_admin_users');if(error)throw error;users=data}catch(e){el.innerHTML=`<div class="card"><p>${esc(e.code==='42501'?'Admin rights are needed. Sign in again with your 2-step code.':friendly(e))}</p></div>`;return}
+  const nowMsg=$('#newsTxt').textContent;
+  el.innerHTML=`
+  <div class="hero">
+    <div class="card">
+      <h2>Announcement</h2><p class="mute small">Shows at the top of the page for everyone, signed in or not.</p>
+      <textarea class="f" id="newsIn" maxlength="500" style="margin-top:10px" placeholder="e.g. Finals week: shared Biology deck is up">${esc(nowMsg)}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="newsPost">Post</button><button class="btn" id="newsClear"${nowMsg?'':' disabled'}>Remove</button></div>
+    </div>
+    <div class="card">
+      <h2>Shared decks</h2><p class="mute small">Share one of your decks from Decks with “Share with everyone”.</p>
+      <div style="display:grid;gap:8px;margin-top:10px">${shared.map(s=>`<div class="row" style="justify-content:space-between"><span>${esc(s.data.name)} <span class="mute small">· ${s.data.cards.length} cards</span></span><button class="btn sm" data-unshr="${esc(s.id)}">Unshare</button></div>`).join('')||'<p class="mute">Nothing shared yet.</p>'}</div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <div class="row" style="justify-content:space-between"><h2>Accounts</h2><span class="mute small">${users.length} account${users.length===1?'':'s'} · ${users.filter(u=>u.data).length} use Study</span></div>
+    <div style="overflow-x:auto;margin-top:10px"><table class="utable"><thead><tr><th>Account</th><th>Decks</th><th>Cards</th><th>Reviewed</th><th>Last study save</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+    ${users.map(u=>{const s=u.data?clean(u.data):null,cards=s?s.decks.reduce((n,d)=>n+d.cards.length,0):0,revs=s?Object.values(s.log).reduce((a,b)=>a+(+b||0),0):0,me=u.user_id===cloud.uid;return`<tr>
+      <td><b>${esc(u.username||'(no username)')}</b>${me?' <span class="pill">You</span>':''}<br><span class="small mute">${esc(u.email||'')}</span></td>
+      <td class="n">${s?s.decks.length:'–'}</td><td class="n">${s?cards:'–'}</td><td class="n">${s?revs:'–'}</td>
+      <td>${esc(ago(u.updated_at))}</td><td>${esc(ago(u.last_sign_in_at))}</td>
+      <td><div class="row" style="gap:4px;flex-wrap:nowrap">${me?'':`<button class="btn sm" data-open="${esc(u.user_id)}">Open</button>`}${s&&!me?`<button class="btn sm" data-reset="${esc(u.user_id)}">Reset</button>`:''}</div></td></tr>`}).join('')}
+    </tbody></table></div>
+  </div>`;
+}
+$('#admin').addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='newsPost'){const m=$('#newsIn').value.trim();if(!m)return;
+    const{error}=await sb.from('study_news').upsert({id:'main',message:m},{onConflict:'id'});
+    if(error)toast('Not posted. '+friendly(error));else{await loadNews();renderAdmin();toast('Announcement posted')}}
+  else if(b.id==='newsClear'){const{error}=await sb.from('study_news').delete().eq('id','main');if(error)toast('Not removed. '+friendly(error));else{await loadNews();renderAdmin();toast('Announcement removed')}}
+  else if(b.dataset.unshr){const s=shared.find(x=>x.id===b.dataset.unshr);ask(`Stop sharing “${s?.data.name}”? People who already added it keep their copy.`,'Unshare',()=>unshareDeck(b.dataset.unshr).then(renderAdmin))}
+  else if(b.dataset.open)openUser(users.find(u=>u.user_id===b.dataset.open));
+  else if(b.dataset.reset){const u=users.find(x=>x.user_id===b.dataset.reset);
+    ask(`Wipe all study data for ${u.username||u.email}? Their decks, progress and finals are deleted.`,'Wipe',async()=>{
+      const{error}=await sb.from('study_state').delete().eq('user_id',u.user_id);
+      if(error)toast('Not wiped. '+friendly(error));else{toast('Data wiped');renderAdmin()}})}
+});
+async function openUser(u){
+  if(!u)return;if(dirty)await push();
+  viewing={uid:u.user_id,label:u.username||u.email||'this account'};
+  try{const row=await pull();S=row?clean(row.data):{decks:[],log:{},focus:{},exams:[]};seen=row?.updated_at||''}
+  catch(e){viewing=null;toast('Couldn\'t open that account. '+friendly(e));return}
+  cur=S.decks[0]?.id;$('#viewWho').textContent=viewing.label;$('#viewBar').hidden=false;show('today');
+}
+$('#viewDone').addEventListener('click',async()=>{
+  if(dirty)await push();viewing=null;$('#viewBar').hidden=true;
+  try{const row=await pull();S=row?clean(row.data):{decks:[],log:{},focus:{},exams:[]};seen=row?.updated_at||''}catch(e){}
+  cur=S.decks[0]?.id;show('admin');
+});
+
 initAuth();
 
 tDraw();
