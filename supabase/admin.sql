@@ -86,3 +86,20 @@ create trigger study_news_touch before insert or update on public.study_news
 -- To make an account an admin (run separately, after the account exists):
 -- insert into public.study_admins (user_id)
 --   select id from auth.users where raw_user_meta_data ->> 'username' = 'admin';
+
+-- Finals schedule (2026-12-14): one shared list; everyone (even signed out) can read, only admins can add, change or remove.
+create table if not exists public.study_finals (
+  id         text primary key check (char_length(id) between 1 and 80),
+  data       jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 20000),
+  updated_at timestamptz not null default now()
+);
+alter table public.study_finals enable row level security;
+alter table public.study_finals force row level security;
+grant select on public.study_finals to anon, authenticated;
+grant insert, update, delete on public.study_finals to authenticated;
+create policy "everyone reads finals" on public.study_finals for select to anon, authenticated using (true);
+create policy "admin adds finals"     on public.study_finals for insert to authenticated with check ((select private.is_study_admin()));
+create policy "admin changes finals"  on public.study_finals for update to authenticated using ((select private.is_study_admin())) with check ((select private.is_study_admin()));
+create policy "admin removes finals"  on public.study_finals for delete to authenticated using ((select private.is_study_admin()));
+create trigger study_finals_touch before insert or update on public.study_finals
+  for each row execute function public.study_touch();

@@ -118,6 +118,12 @@ main section[hidden]{display:none}
 .exam .days b{font-size:24px}.exam .days span{font-size:13px;color:var(--mute)}
 .exam .days.hot{background:#fdecf1;color:var(--red)}
 .exam.old{opacity:.6}
+.grades{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:18px}
+@media(max-width:760px){.grades{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.grades button{min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer;box-shadow:0 1px 2px #0b13240d;display:flex;align-items:center;justify-content:center;gap:6px}
+.grades button span{font-size:13px;font-weight:500;color:var(--mute)}
+.grades button[aria-pressed=true]{background:var(--nav);color:#fff;border-color:var(--nav)}
+.grades button[aria-pressed=true] span{color:#c9d6ff}
 dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(480px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px #0b132440}
 dialog::backdrop{background:#0b132455}
 dialog form{display:grid;gap:14px;padding:22px}
@@ -523,55 +529,79 @@ function bulkDialog(d){
 const examAt=x=>{const[y,m,d]=x.date.split('-').map(Number);const[h,mi]=(x.time||'09:00').split(':').map(Number);return new Date(y,m-1,d,h,mi)};
 const daysTo=x=>{const a=new Date();a.setHours(0,0,0,0);const b=examAt(x);b.setHours(0,0,0,0);return Math.round((b-a)/DAY)};
 const fmtExam=x=>examAt(x).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})+(x.time?' · '+examAt(x).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'');
-const upcoming=()=>S.exams.filter(x=>examAt(x)>=Date.now()-3*3600e3).sort((a,b)=>examAt(a)-examAt(b));
+// One shared schedule from Supabase (study_finals). Everyone reads it; only an admin can change it (enforced by the server).
+let finals=[],finalsLoaded=false;
+const GRADES=['7th Grade','8th Grade','Freshman','Sophomore','Junior','Senior'];
+let myGrade=null;try{myGrade=localStorage.getItem('study.grade')}catch(e){}
+if(!GRADES.includes(myGrade))myGrade=null;
+const inGrade=x=>!x.grade||x.grade===myGrade; // a final with no grade shows for every grade
+const canEditFinals=()=>!!(admin?.active&&!viewing);
+async function loadFinals(){
+  if(!sb)return;
+  try{const{data,error}=await sb.from('study_finals').select('id,data');if(error)throw error;
+    finals=data.filter(r=>r.data&&typeof r.data.name==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.data.date||'')).map(r=>({...r.data,id:r.id}));finalsLoaded=true;
+    if(!$('#finals').hidden)renderFinals()}catch(e){console.error('finals',e)}
+}
+const upcoming=()=>finals.filter(x=>inGrade(x)&&examAt(x)>=Date.now()-3*3600e3).sort((a,b)=>examAt(a)-examAt(b));
 function renderFinals(){
-  const up=upcoming(),past=S.exams.filter(x=>!up.includes(x)).sort((a,b)=>examAt(b)-examAt(a));
-  const nx=up[0];
+  const gradeBar=`<div class="grades" role="group" aria-label="Grade">${GRADES.map(g=>`<button data-grade="${g}" aria-pressed="${g===myGrade}">${g}<span>${finals.filter(x=>x.grade===g).length||''}</span></button>`).join('')}</div>`;
+  if(!myGrade){$('#finals').innerHTML=gradeBar+`<div class="card done"><h2>Pick your grade</h2><p class="mute" style="margin-top:8px">Choose your grade above to see your finals schedule.</p></div>`;return}
+  const up=upcoming(),past=finals.filter(x=>inGrade(x)&&!up.includes(x)).sort((a,b)=>examAt(b)-examAt(a));
+  const nx=up[0],ed=canEditFinals();
   const row=(x,old)=>{
-    const d=deckById(x.deck),n=daysTo(x),k=d?known(d):0,due=d?dueOf(d).length:0;
+    const d=deckById(x.deck),n=daysTo(x),k=d?known(d):0,due=d?dueOf(d).length:0,sh=!d&&x.deck&&shared.find(s=>s.id===x.deck);
     return `<div class="card exam${old?' old':''}">
       <div class="days${n<=3&&!old?' hot':''}"><b>${n<0?'✓':n}</b><span>${n<0?'done':n===1?'day':'days'}</span></div>
       <div style="display:grid;gap:4px">
         <h3>${esc(x.name)}</h3>
         <p class="mute small">${esc(fmtExam(x))}${x.place?' · '+esc(x.place):''}</p>
-        ${d?`<p class="small">${esc(d.name)}: <span class="due">${due} due</span> <span class="mute">· ${k} of ${d.cards.length} known</span></p><div class="meter"><i style="width:${d.cards.length?k/d.cards.length*100:0}%"></i></div>`:'<p class="small mute">No deck linked</p>'}
+        ${d?`<p class="small">${esc(d.name)}: <span class="due">${due} due</span> <span class="mute">· ${k} of ${d.cards.length} known</span></p><div class="meter"><i style="width:${d.cards.length?k/d.cards.length*100:0}%"></i></div>`
+          :x.deck?`<p class="small mute">Study deck: ${esc(x.deckName||'shared deck')}${cloud?'':' (sign in to add it)'}</p>`:''}
         ${x.notes?`<p class="small" style="white-space:pre-wrap">${esc(x.notes)}</p>`:''}
       </div>
       <div class="row" style="align-self:center">
         ${d&&!old?`<button class="btn sm pri" data-cram="${esc(x.id)}"${d.cards.length?'':' disabled'}>Cram all</button><button class="btn sm" data-xq="${esc(x.id)}">Quiz</button>`:''}
-        <button class="btn sm" data-xe="${esc(x.id)}">Edit</button>
+        ${sh&&!old?`<button class="btn sm pri" data-xadd="${esc(x.id)}">Add study deck</button>`:''}
+        ${ed?`<button class="btn sm" data-xe="${esc(x.id)}">Edit</button>`:''}
       </div>
     </div>`};
-  $('#finals').innerHTML=`
+  $('#finals').innerHTML=gradeBar+`
     ${nx?`<div class="card nextx">
-      <div><p class="mute">Next final</p><h2 style="font-size:clamp(26px,4vw,36px)">${esc(nx.name)}</h2><p>${esc(fmtExam(nx))}${nx.place?' · '+esc(nx.place):''}</p></div>
+      <div><p class="mute">Next ${esc(myGrade)} final</p><h2 style="font-size:clamp(26px,4vw,36px)">${esc(nx.name)}</h2><p>${esc(fmtExam(nx))}${nx.place?' · '+esc(nx.place):''}</p></div>
       <div class="cd"><b>${daysTo(nx)}</b><span>${daysTo(nx)===1?'day left':'days left'}</span></div>
-    </div>`:`<div class="card done"><h2>No finals yet</h2><p class="mute" style="margin-top:8px">Add each exam with its date and the deck you're studying for it. You'll get a countdown and a Cram button that drills every card in that deck.</p></div>`}
-    <div class="row" style="justify-content:space-between;margin:22px 0 12px"><h2>Finals schedule</h2><button class="btn pri" id="addExam">+ Add final</button></div>
+    </div>`:`<div class="card done"><h2>${finalsLoaded||!sb?`No ${esc(myGrade)} finals posted yet`:'Loading finals…'}</h2><p class="mute" style="margin-top:8px">${ed?'Add each final with its date and the shared deck to study. Everyone gets a countdown and a Cram button for that deck.':'The finals schedule is posted by the admin. Check back soon.'}</p></div>`}
+    <div class="row" style="justify-content:space-between;margin:22px 0 12px"><h2>Finals schedule</h2>${ed?'<button class="btn pri" id="addExam">+ Add final</button>':''}</div>
     <div style="display:grid;gap:12px">${up.map(x=>row(x)).join('')}</div>
     ${past.length?`<h3 style="margin:24px 0 10px" class="mute">Finished</h3><div style="display:grid;gap:12px">${past.map(x=>row(x,true)).join('')}</div>`:''}`;
 }
 function examDialog(x){
   const t=new Date();t.setDate(t.getDate()+7);
   open(`<h2>${x?'Edit final':'Add a final'}</h2>
-    <label class="l">Class or exam<input class="f" id="xn" required maxlength="80" value="${esc(x?.name||'')}" placeholder="e.g. Biology 101 final"></label>
+    <label class="l">Grade<select class="f" id="xg" required><option value="">Choose a grade</option>${GRADES.map(g=>`<option${(x?x.grade:myGrade)===g?' selected':''}>${g}</option>`).join('')}<option value="all"${x&&!x.grade?' selected':''}>All grades</option></select></label>
+    <label class="l">Class or exam<input class="f" id="xn" required maxlength="80" value="${esc(x?.name||'')}" placeholder="e.g. Biology final"></label>
     <div class="row" style="flex-wrap:nowrap"><label class="l" style="flex:1">Date<input class="f" id="xd" type="date" required value="${esc(x?.date||dkey(t))}"></label><label class="l" style="flex:1">Time<input class="f" id="xt" type="time" value="${esc(x?.time||'09:00')}"></label></div>
     <label class="l">Room<input class="f" id="xp" maxlength="80" value="${esc(x?.place||'')}"></label>
-    <label class="l">Deck to study<select class="f" id="xk"><option value="">None</option>${S.decks.map(d=>`<option value="${esc(d.id)}"${x?.deck===d.id?' selected':''}>${esc(d.name)}</option>`).join('')}</select></label>
+    <label class="l">Shared deck to study<select class="f" id="xk"><option value="">None</option>${shared.map(s=>`<option value="${esc(s.id)}"${x?.deck===s.id?' selected':''}>${esc(s.data.name)}</option>`).join('')}</select></label>
+    <p class="small mute" style="margin-top:-8px">Only shared decks are listed, so everyone can add it. Share a deck from Decks first.</p>
     <label class="l">Notes<textarea class="f" id="xo" maxlength="2000" placeholder="Chapters covered, what to bring">${esc(x?.notes||'')}</textarea></label>
     ${x?'<button type="button" class="link" id="xDel" style="justify-self:start;color:var(--red)">Delete this final</button>':''}`,()=>{
     const name=$('#xn').value.trim(),date=$('#xd').value;if(!name||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
-    const v={name,date,time:$('#xt').value,place:$('#xp').value.trim(),deck:$('#xk').value,notes:$('#xo').value.trim()};
-    if(x)Object.assign(x,v);else S.exams.push({id:uid(),...v});
-    save();renderFinals();
+    const gv=$('#xg').value;if(!gv)return false;
+    const deck=$('#xk').value,v={grade:gv==='all'?'':gv,name,date,time:$('#xt').value,place:$('#xp').value.trim(),deck,deckName:shared.find(s=>s.id===deck)?.data.name||'',notes:$('#xo').value.trim()};
+    const id=x?.id||uid();
+    sb.from('study_finals').upsert({id,data:v},{onConflict:'id'}).then(({error})=>{
+      if(error)toast('Not saved. '+(error.code==='42501'?'Only an admin can change finals.':friendly(error)));else{toast(x?'Final updated':'Final added');loadFinals()}});
   });
-  $('#xDel')?.addEventListener('click',()=>{dlg.close();S.exams=S.exams.filter(y=>y!==x);save();renderFinals();toast('Final deleted')});
+  $('#xDel')?.addEventListener('click',()=>{dlg.close();ask(`Delete “${x.name}” for everyone?`,'Delete',()=>{
+    sb.from('study_finals').delete().eq('id',x.id).then(({error})=>{if(error)toast('Not deleted. '+friendly(error));else{toast('Final deleted');loadFinals()}})})});
 }
 $('#finals').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  const x=S.exams.find(y=>y.id===(b.dataset.cram||b.dataset.xq||b.dataset.xe));
-  if(b.id==='addExam')examDialog();
-  else if(b.dataset.xe)examDialog(x);
+  const x=finals.find(y=>y.id===(b.dataset.cram||b.dataset.xq||b.dataset.xe||b.dataset.xadd));
+  if(b.dataset.grade){myGrade=b.dataset.grade;try{localStorage.setItem('study.grade',myGrade)}catch(e){}renderFinals()}
+  else if(b.id==='addExam'&&canEditFinals())examDialog();
+  else if(b.dataset.xe&&canEditFinals())examDialog(x);
+  else if(b.dataset.xadd){getShared(x.deck);renderFinals()}
   else if(b.dataset.cram){revDeck=x.deck;cram=true;show('review')}
   else if(b.dataset.xq){cur=x.deck;show('quiz')}
 });
@@ -738,10 +768,10 @@ function initAuth(){
     else if(ev==='INITIAL_SESSION'&&session)afterSignIn().catch(()=>status('Couldn\'t restore your sign-in. Sign in again.'));
     else if(ev==='INITIAL_SESSION'&&!session&&localStorage.getItem('study.acct')){try{localStorage.removeItem('study.acct')}catch(e){}S=JSON.parse(localStorage.getItem(KEY)||'null')||sample();S=clean(S);cur=S.decks[0]?.id;rerender()}
   },0)});
-  loadNews();
+  loadNews();loadFinals();
   const sync=async()=>{
     if(document.hidden)return;
-    loadNews();if(cloud)loadShared();
+    loadNews();loadFinals();if(cloud)loadShared();
     if(!cloud||dirty||pushing)return;
     try{const row=await pull();if(row&&row.updated_at!==seen&&!dirty){seen=row.updated_at;S=clean(row.data);try{localStorage.setItem('study.acct',JSON.stringify(S))}catch(e){}rerender()}}catch(e){}
   };
