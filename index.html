@@ -10,6 +10,7 @@
 @font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/hanken-grotesk-latin.woff2) format("woff2")}
 :root{color-scheme:light;--bg:#f6f8fc;--card:#fff;--ink:#0b1324;--mute:#5f6b80;--line:#e4e8f0;--panel:#f1f4f9;--blue:#1f5eff;--cyan:#38bdf8;--nav:#0b1a3a;--red:#f43f6e;--green:#10a36b;--amber:#f59e0b;--sh:0 1px 2px #0b13240d,0 10px 30px #0b132412;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -114,6 +115,7 @@ footer{padding-bottom:40px}
     <button data-v="decks">Decks</button>
     <button data-v="focus">Focus</button>
   </nav>
+  <button class="btn" id="acctBtn" hidden>Sign in</button>
 </div></header>
 
 <main class="band" style="padding-top:0"><div class="wrap">
@@ -137,13 +139,35 @@ footer{padding-bottom:40px}
 </div></main>
 
 <footer class="band"><div class="wrap row small mute">
-  <span>Saved in this browser.</span>
+  <span id="status">Saved in this browser.</span>
   <button class="link" id="exp">Export backup</button>
   <label class="link" for="imp" style="cursor:pointer">Import backup</label>
   <input type="file" id="imp" accept=".json,application/json" hidden>
 </div></footer>
 
 <dialog id="dlg"><form method="dialog" id="dForm"></form></dialog>
+<dialog id="auth" aria-labelledby="authTitle">
+  <form id="authForm">
+    <h2 id="authTitle">Sign in</h2>
+    <p class="mute small" id="authSub">Use your Money Thing account. Your decks then save to your account and show up on every device you sign in on.</p>
+    <div id="authIn" style="display:grid;gap:12px">
+      <label class="l" id="aUserL">Username or email<input class="f" id="aUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+      <label class="l" id="aPassL">Password<input class="f" id="aPass" type="password" autocomplete="current-password" maxlength="200"></label>
+      <label class="l" id="aCodeL" hidden>6-digit code from your authenticator app<input class="f" id="aCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+    </div>
+    <div id="authOut" hidden><p>Signed in as <b id="aWho"></b>. Everything you study saves to your account.</p></div>
+    <p class="small" id="aMsg" role="status"></p>
+    <div class="row" style="justify-content:space-between">
+      <a class="link small" id="aHelp" href="https://money.chappy.fish/" target="_blank" rel="noopener">No account, or forgot your password?</a>
+      <div class="row" style="margin-left:auto">
+        <button type="button" class="btn" id="aClose">Close</button>
+        <button type="button" class="btn" id="aOut" hidden>Sign out</button>
+        <button type="submit" class="btn pri" id="aBtn">Sign in</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+<script src="vendor/supabase-2.119.2.js"></script>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -169,7 +193,9 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!Array.isArray(S.decks))S=sample();
 S.log||={};S.focus||={};
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save in this browser')}};
+let cloud=null;
+const save=()=>{try{localStorage.setItem(cloud?'study.acct':KEY,JSON.stringify(S))}catch(e){if(!cloud)toast('Could not save in this browser')}if(cloud)pushSoon()};
+let pushSoon=()=>{};
 
 let tt;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)};
@@ -282,7 +308,8 @@ function renderCard(){
     el.innerHTML=`<div class="stage"><div class="card done"><h2>${doneN?'Session done':'Nothing due'}</h2><p class="mute" style="margin-top:8px">${doneN?`You reviewed ${doneN} card${doneN===1?'':'s'}. `:''}${streak()?`Streak: ${streak()} day${streak()===1?'':'s'}.`:''}</p><div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" data-go="today">Back to today</button><button class="btn" data-go="quiz">Quiz me</button></div></div></div>`;
     return;
   }
-  const it=queue[qi],d=deckById(it.d),c=d.cards.find(x=>x.id===it.id);
+  const it=queue[qi],d=deckById(it.d),c=d?.cards.find(x=>x.id===it.id);
+  if(!c){qi++;return renderCard()}
   el.innerHTML=`<div class="stage">
     <div class="row" style="justify-content:space-between"><span class="mute">${qi+1} of ${queue.length}</span><span class="row">${undoStack.length?'<button class="link" id="undo">Undo</button>':''}<button class="link" data-go="today">End</button></span></div>
     <div class="prog"><i style="width:${qi/queue.length*100}%"></i></div>
@@ -294,7 +321,8 @@ function renderCard(){
   </div>`;
 }
 function grade(g){
-  const it=queue[qi],d=deckById(it.d),i=d.cards.findIndex(x=>x.id===it.id);
+  const it=queue[qi],d=deckById(it.d),i=d?d.cards.findIndex(x=>x.id===it.id):-1;
+  if(i<0){qi++;flipped=false;return renderCard()}
   undoStack.push({it,prev:d.cards[i],qi,doneN,len:queue.length});
   d.cards[i]=next(d.cards[i],g);
   if(g===1)queue.push(it);
@@ -484,6 +512,134 @@ $('#imp').addEventListener('change',async e=>{
   }catch(err){toast('That file is not a Study backup')}
   e.target.value='';
 });
+
+/* accounts: Money Thing's Supabase login; one study_state row per account */
+const SB_URL='https://ylmqvrefuphrbldrslvi.supabase.co',PUBKEY='sb_publishable_1vrWWfnBt5fKZrKxgurGUQ_jmiFSnhI';
+let sb=null,authStep='signin',authBusy=false,dirty=false,pushing=false,pushT=0,seen='';
+const status=m=>{$('#status').textContent=m};
+const syncedMsg=()=>`Synced to your account (${cloud.email||'signed in'}).`;
+function friendly(e){
+  const c=(e&&(e.code||e.error_code||e.error))||'',s=e&&e.status,m=String(e&&e.message||'');
+  if(e instanceof TypeError||/fetch|network/i.test(m)||c==='network')return 'Can\'t reach the server. Check your connection.';
+  if(c==='invalid_credentials')return 'Username or password is incorrect.';
+  if(c==='email_not_confirmed')return 'Confirm your email first: check your inbox for the link.';
+  if(s===429||/rate_limit/.test(c))return 'Too many attempts. Wait a few minutes and try again.';
+  if(/mfa|totp/.test(c)||c==='invalid_code'||c==='need_code')return 'That code didn\'t work. Use the newest 6-digit code.';
+  if(c==='missing')return 'Enter your username or email and your password.';
+  if(c==='PGRST301'||/JWT/i.test(m))return 'Your sign-in expired. Sign in again.';
+  return 'Something went wrong. Please try again.';
+}
+const clean=d=>({decks:Array.isArray(d?.decks)?d.decks:[],log:d?.log&&typeof d.log==='object'?d.log:{},focus:d?.focus&&typeof d.focus==='object'?d.focus:{}});
+// Add anything from b that a doesn't have (decks and cards by id; daily counts keep the higher number).
+function merge(a,b){
+  let added=0;
+  for(const d of b.decks){
+    const m=a.decks.find(x=>x.id===d.id);
+    if(!m){a.decks.push(d);added+=d.cards.length;continue}
+    for(const c of d.cards)if(!m.cards.some(x=>x.id===c.id)){m.cards.push(c);added++}
+  }
+  for(const k of['log','focus'])for(const[day,n]of Object.entries(b[k]))a[k][day]=Math.max(a[k][day]||0,n);
+  return added;
+}
+const isSampleOnly=s=>s.decks.every(d=>d.sample&&d.cards.every(c=>!c.reps))&&!Object.keys(s.log).length;
+pushSoon=()=>{dirty=true;clearTimeout(pushT);pushT=setTimeout(push,800)};
+async function push(){
+  if(!cloud||pushing||!dirty)return;pushing=true;dirty=false;status('Saving…');
+  try{
+    const{data,error}=await sb.from('study_state').upsert({user_id:cloud.uid,data:S},{onConflict:'user_id'}).select('updated_at').single();
+    if(error)throw error;seen=data.updated_at;status(syncedMsg());
+  }catch(e){dirty=true;status('Not saved yet. '+friendly(e)+' Trying again shortly.');pushT=setTimeout(push,15000)}
+  pushing=false;if(dirty&&cloud)pushSoon();
+}
+async function pull(){
+  const{data,error}=await sb.from('study_state').select('data,updated_at').maybeSingle();
+  if(error)throw error;return data;
+}
+const rerender=()=>{const v=views.find(x=>!$('#'+x).hidden);if(v==='today')renderToday();if(v==='decks')renderDecks()};
+async function toCloud(user){
+  cloud={uid:user.id,email:user.email||''};renderAcct();status('Loading your decks…');
+  let row;
+  try{row=await pull()}catch(e){cloud=null;renderAcct();status('Couldn\'t load your account. '+friendly(e));return}
+  const local=S;
+  S=row?clean(row.data):{decks:[],log:{},focus:{}};seen=row?.updated_at||'';
+  // Move what this browser had into the account, once (skip the untouched example decks if the account already has decks).
+  let moved=0;
+  if(!(isSampleOnly(local)&&S.decks.length))moved=merge(S,local);
+  try{localStorage.removeItem(KEY)}catch(e){}
+  cur=S.decks[0]?.id;
+  if(moved||!row){save()}else{try{localStorage.setItem('study.acct',JSON.stringify(S))}catch(e){}status(syncedMsg())}
+  rerender();
+  if(moved)toast(`Moved ${moved} card${moved===1?'':'s'} from this browser into your account`);
+}
+function toLocal(){
+  if(!cloud)return;
+  cloud=null;dirty=false;clearTimeout(pushT);
+  try{localStorage.removeItem('study.acct')}catch(e){}
+  S=sample();cur=S.decks[0]?.id;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  renderAcct();rerender();status('Saved in this browser.');
+}
+function renderAcct(){
+  $('#acctBtn').textContent=cloud?'Account':'Sign in';
+  const mfa=authStep==='mfa'&&!cloud;
+  $('#authTitle').textContent=cloud?'Your account':mfa?'Two-step code':'Sign in';
+  $('#authSub').hidden=!!cloud||mfa;$('#authIn').hidden=!!cloud;$('#authOut').hidden=!cloud;$('#aHelp').hidden=!!cloud;
+  $('#aUserL').hidden=$('#aPassL').hidden=mfa;$('#aCodeL').hidden=!mfa;
+  $('#aBtn').hidden=!!cloud;$('#aBtn').textContent=mfa?'Verify':'Sign in';$('#aOut').hidden=!cloud;
+  if(cloud)$('#aWho').textContent=cloud.email||'your account';
+}
+function openAuth(){
+  renderAcct();$('#aMsg').textContent='';
+  if(!cloud&&location.protocol==='http:'&&location.hostname!=='localhost')$('#aMsg').textContent='This page isn\'t on a secure connection yet. Wait until the address starts with https:// before signing in.';
+  const d=$('#auth');if(!d.open)d.showModal();(authStep==='mfa'?$('#aCode'):cloud?$('#aClose'):$('#aUser')).focus();
+}
+async function afterSignIn(){
+  const{data:a}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(a&&a.nextLevel==='aal2'&&a.currentLevel!=='aal2'){authStep='mfa';openAuth();return}
+  authStep='signin';const{data}=await sb.auth.getSession();if(!data.session)throw{code:'missing'};
+  if($('#auth').open)$('#auth').close();await toCloud(data.session.user);
+}
+$('#acctBtn').addEventListener('click',openAuth);
+$('#aClose').addEventListener('click',()=>$('#auth').close());
+$('#aOut').addEventListener('click',async()=>{$('#auth').close();if(dirty)await push();sb.auth.signOut().finally(toLocal)});
+$('#authForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(authBusy||!sb)return;authBusy=true;$('#aBtn').disabled=true;$('#aMsg').textContent='One moment…';
+  try{
+    if(authStep==='mfa'){
+      const code=$('#aCode').value.replace(/\s/g,'');if(!/^\d{6}$/.test(code))throw{code:'need_code'};
+      const{data:f}=await sb.auth.mfa.listFactors();const fac=f&&f.totp&&f.totp[0];if(!fac)throw{code:'mfa'};
+      const{error}=await sb.auth.mfa.challengeAndVerify({factorId:fac.id,code});if(error)throw error;$('#aCode').value='';
+    }else{
+      const u=$('#aUser').value.trim().toLowerCase(),pw=$('#aPass').value;if(!u||!pw)throw{code:'missing'};
+      if(u.includes('@')){const{error}=await sb.auth.signInWithPassword({email:u,password:pw});if(error)throw error}
+      else{
+        const{data,error}=await sb.functions.invoke('plaid',{body:{action:'login',username:u,password:pw}});
+        if(error){let c='network';try{c=(await error.context.json()).error||c}catch(x){}throw{code:c}}
+        const{error:e2}=await sb.auth.setSession(data);if(e2)throw e2;
+      }
+      $('#aPass').value='';
+    }
+    $('#aMsg').textContent='';await afterSignIn();
+  }catch(err){$('#aMsg').textContent=friendly(err)}
+  finally{authBusy=false;$('#aBtn').disabled=false}
+});
+function initAuth(){
+  if(window.claude||!window.supabase)return;
+  try{sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'study-auth'}})}catch(e){return}
+  $('#acctBtn').hidden=false;
+  // A signed-in browser shows its last copy of the account straight away.
+  try{const c=JSON.parse(localStorage.getItem('study.acct'));if(c&&Array.isArray(c.decks)){S=clean(c);cur=S.decks[0]?.id}}catch(e){}
+  sb.auth.onAuthStateChange((ev,session)=>{setTimeout(()=>{
+    if(ev==='SIGNED_OUT')toLocal();
+    else if(ev==='INITIAL_SESSION'&&session)afterSignIn().catch(()=>status('Couldn\'t restore your sign-in. Sign in again.'));
+    else if(ev==='INITIAL_SESSION'&&!session&&localStorage.getItem('study.acct')){try{localStorage.removeItem('study.acct')}catch(e){}S=JSON.parse(localStorage.getItem(KEY)||'null')||sample();S=clean(S);cur=S.decks[0]?.id;rerender()}
+  },0)});
+  const sync=async()=>{
+    if(!cloud||document.hidden||dirty||pushing)return;
+    try{const row=await pull();if(row&&row.updated_at!==seen&&!dirty){seen=row.updated_at;S=clean(row.data);try{localStorage.setItem('study.acct',JSON.stringify(S))}catch(e){}rerender()}}catch(e){}
+  };
+  setInterval(sync,60000);document.addEventListener('visibilitychange',sync);
+}
+initAuth();
 
 tDraw();
 show(location.hash.slice(1)||'today');
