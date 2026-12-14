@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spanish 1 choice board · Study</title>
+<meta name="claude:search" content="Spanish 1 choice board in the Study app: a 3x3 grid of nine speaking tasks about family, friends, yourself, possessive adjectives, class times, classes and school verbs. Cross out 3 boxes, then write sentences for the other 6. Saves to your Study account. Also known as a tic-tac-toe board or learning menu.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(../fonts/hanken-grotesk-latin.woff2) format("woff2")}
+:root{color-scheme:light;--bg:#f6f8fc;--card:#fff;--ink:#0b1324;--mute:#5f6b80;--line:#e4e8f0;--panel:#f1f4f9;--blue:#1f5eff;--cyan:#38bdf8;--nav:#0b1a3a;--red:#f43f6e;--green:#10a36b;--sh:0 1px 2px #0b13240d,0 10px 30px #0b132412;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+.glow{position:relative;isolation:isolate}
+.glow::before{content:"";position:absolute;z-index:-1;left:4%;right:4%;top:0;height:460px;background:radial-gradient(38% 60% at 28% 50%,#38bdf8,transparent 70%),radial-gradient(42% 65% at 72% 45%,#1f5eff,transparent 70%);filter:blur(70px);opacity:.22;pointer-events:none}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+h1{font:600 clamp(32px,5vw,46px)/1.05 var(--serif);margin:0;flex:1}
+h2{font:600 26px/1.1 var(--serif);margin:0}
+p{margin:0}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:500;box-shadow:0 1px 2px #0b13240d;cursor:pointer;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:#cfd6e4}
+.btn.pri{border-color:var(--blue);background:linear-gradient(180deg,#3d78ff,var(--blue));color:#fff;font-weight:600;box-shadow:inset 0 1px 0 #ffffff40,0 6px 16px #1f5eff38}
+.btn.sm{min-height:36px;padding:0 14px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sync{font-size:14px;color:var(--mute)}
+.sync a{color:var(--blue)}
+
+.step{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.step .count{font:600 44px/1 var(--serif);color:var(--blue);min-width:2ch;text-align:center}
+.step .txt{flex:1;min-width:220px}
+.dots{display:flex;gap:6px;margin-top:10px}
+.dots i{width:28px;height:6px;border-radius:9px;background:var(--line)}
+.dots i.on{background:var(--blue)}
+
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media(max-width:820px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.board{grid-template-columns:minmax(0,1fr)}}
+.tile{position:relative;display:flex;flex-direction:column;gap:10px;text-align:left;min-height:220px;cursor:pointer;transition:box-shadow .15s,transform .15s,border-color .15s}
+.tile:hover{border-color:#cdd8f5;box-shadow:0 1px 2px #0b13240d,0 14px 34px #1f5eff1f;transform:translateY(-2px)}
+.tile .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ico{width:44px;height:44px;border-radius:12px;background:#eef3ff;display:grid;place-items:center;flex:none}
+.ico svg{width:24px;height:24px;stroke:var(--blue);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tag{font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--panel);color:var(--mute)}
+.tile h3{font:600 22px/1.15 var(--serif);margin:2px 0 0}
+.tile .q{color:var(--mute);font-size:15px}
+.pg{margin-top:auto;align-self:flex-start;font-size:13px;font-weight:600;color:var(--blue);background:#eef3ff;border-radius:999px;padding:2px 10px}
+.ans{white-space:pre-wrap;font-size:15px;line-height:1.45;background:var(--panel);border-radius:12px;padding:10px 12px;max-height:7.6em;overflow:hidden}
+.tile .x{position:absolute;inset:14px;pointer-events:none;display:none}
+.tile .x svg{width:100%;height:100%;stroke:var(--red);stroke-width:2;stroke-linecap:round;opacity:.55}
+.tile.out{background:#fafbfd;box-shadow:none}
+.tile.out .x{display:block}
+.tile.out .ico,.tile.out h3,.tile.out .q,.tile.out .pg{opacity:.4}
+.tile.out h3{text-decoration:line-through}
+.tile.out .tag{background:#ffe7ee;color:#c0264f}
+.tile.keep .tag{background:#eef3ff;color:var(--blue)}
+.tile.done{border-color:#bfe8d5}
+.tile.done .tag{background:#e3f6ee;color:#0b7a50}
+
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
+@media(max-width:820px){.rules{grid-template-columns:minmax(0,1fr)}}
+.rules .card{padding:16px 18px}
+.rules b{display:block;margin-bottom:2px}
+
+dialog{border:1px solid var(--line);border-radius:20px;padding:0;width:min(600px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px #0b132440}
+dialog::backdrop{background:#0b132455}
+dialog form{display:grid;gap:14px;padding:24px}
+.ed{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.ed:focus-within{border-color:var(--blue);box-shadow:0 0 0 4px #1f5eff1a}
+.ed textarea{display:block;width:100%;min-height:190px;border:0;padding:14px 16px;font-size:17px;line-height:1.6;resize:vertical;background:transparent;outline:none}
+.ed textarea::placeholder{color:#9aa4b6}
+.keys{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-top:1px solid var(--line);background:var(--panel)}
+.keys button{min-width:38px;min-height:36px;border:0;border-radius:9px;background:transparent;font-size:17px;font-weight:600;cursor:pointer;color:var(--ink)}
+.keys button:hover{background:#fff}
+.keys span{margin-left:auto;align-self:center;font-size:13px;color:var(--mute);padding-right:4px}
+.acts{display:flex;justify-content:flex-end;gap:10px}
+footer{padding-bottom:40px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.glow::before,.btn,.sync,.step,.rules,.tag{display:none!important}body{background:#fff}.tile{box-shadow:none;break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="band glow"><div class="wrap">
+  <a class="btn sm" href="../#finals">← Study</a>
+  <h1>Spanish 1 choice board</h1>
+  <button class="btn sm" id="print" type="button">Print</button>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <div class="card step">
+    <div class="count" id="count" aria-hidden="true">3</div>
+    <div class="txt"><h2 id="stepT">Remove 3 boxes</h2><p class="mute" id="stepP"></p><div class="dots" id="dots"></div></div>
+    <div class="row"><span class="sync" id="sync" aria-live="polite"></span><button class="btn sm" id="reset" type="button" hidden>Start over</button></div>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="rules">
+    <div class="card"><b>Start at 30 points</b><p class="mute">Each box you have to redo takes 2 points off.</p></div>
+    <div class="card"><b>One box at a time</b><p class="mute">Tell Mrs. Widmer which box you're doing and hand her your paper.</p></div>
+    <div class="card"><b>Practice first</b><p class="mute">Don't use the worksheet's examples. A grammar mistake means practicing and trying again later.</p></div>
+  </div>
+</div></main>
+<footer class="band"><div class="wrap"><p class="small mute">Part of <a href="../" style="color:inherit">Study</a>.</p></div></footer>
+
+<dialog id="write" aria-labelledby="wTitle">
+  <form id="wForm">
+    <div><h2 id="wTitle"></h2><p class="mute" id="wPrompt" style="margin-top:6px"></p></div>
+    <div class="ed">
+      <textarea id="wText" maxlength="2000" spellcheck="false" aria-label="Your sentences" placeholder="Write each sentence on its own line"></textarea>
+      <div class="keys" role="group" aria-label="Add a Spanish letter"><button type="button">á</button><button type="button">é</button><button type="button">í</button><button type="button">ó</button><button type="button">ú</button><button type="button">ñ</button><button type="button">ü</button><button type="button">¿</button><button type="button">¡</button><span id="wLen"></span></div>
+    </div>
+    <div class="acts"><button type="button" class="btn" id="wCancel">Cancel</button><button type="submit" class="btn pri">Save</button></div>
+  </form>
+</dialog>
+
+<script src="../vendor/supabase-2.119.2.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICONS={
+  fam:'<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M2.5 20c.6-4 3-6 5.5-6s4.9 2 5.5 6M13.5 20c.4-3 1.8-4.6 3.5-4.6s3.1 1.6 3.5 4.6"/>',
+  smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.5 2.3 2.2 4 2.2s3-.7 4-2.2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  me:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4.4 3.8-7 7.5-7s6.7 2.6 7.5 7"/>',
+  key:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  scale:'<path d="M12 4v16M6 20h12M5 8h14"/><path d="M5 8l-3 6c0 1.7 1.3 3 3 3s3-1.3 3-3zM19 8l-3 6c0 1.7 1.3 3 3 3s3-1.3 3-3z"/>',
+  pencil:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>'};
+const TILES=[
+  ['La familia','fam','Ages of 4 of your family members.',''],
+  ['Mis amigos','smile','4 sentences using personality adjectives to describe your friends: 2 male, 2 female.','Pg. 71-72'],
+  ['¿Cómo soy yo?','me','4 sentences using physical adjectives to describe yourself, with the English translation.','Pg. 79-80'],
+  ['Posesivos','key','4 possessive adjectives with a family member, in Spanish with the English translation.','Pg. 95'],
+  ['¿A qué hora?','clock','The times you have 4 classes.',''],
+  ['Mañana y tarde','sun','3 classes you have in the morning and 3 you have in the afternoon.',''],
+  ['Difícil y fácil','scale','2 classes that are hard for you and 2 that are easy for you, in 4 separate sentences.',''],
+  ['Verbos de la escuela','pencil','4 school verbs conjugated with different subjects, with their English translations.','Pg. 111-112'],
+  ['Oraciones','chat','2 complete sentences, at least 5 words each, using school verbs, with their English translations.','Pg. 111-112']];
+
+/* state: {out:[3 indexes], ans:{index:text}, t:last change} */
+const LKEY='study.board.spanish1';
+const tidy=b=>{const out=Array.isArray(b?.out)?[...new Set(b.out.filter(n=>Number.isInteger(n)&&n>=0&&n<9))].slice(0,3):[];
+  const ans={};if(b?.ans&&typeof b.ans==='object')for(const[k,v]of Object.entries(b.ans))if(+k>=0&&+k<9&&typeof v==='string'&&v.trim())ans[k]=v.slice(0,2000);
+  return{out,ans,t:+b?.t||0}};
+let B;
+try{B=tidy(JSON.parse(localStorage.getItem(LKEY)))}catch(e){B=tidy(null)}
+if(!B.t){ // carry over picks and answers from the earlier version of this board
+  try{B.out=tidy({out:JSON.parse(localStorage.getItem('study.board.spanish1.out')||'[]')}).out;
+    B.ans=tidy({ans:JSON.parse(localStorage.getItem('study.board.spanish1.ans')||'{}')}).ans}catch(e){}}
+const keepLocal=()=>{try{localStorage.setItem(LKEY,JSON.stringify(B))}catch(e){}};
+
+/* board */
+const boardEl=$('#board');
+boardEl.innerHTML=TILES.map(([t,i,p,pg],n)=>`<button type="button" class="card tile" data-n="${n}">
+  <div class="top"><div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg></div><span class="tag"></span></div>
+  <h3>${esc(t)}</h3><p class="q">${esc(p)}</p><div class="ans" hidden></div>${pg?`<span class="pg">${pg}</span>`:''}
+  <span class="x" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M4 4L96 96M96 4L4 96" vector-effect="non-scaling-stroke"/></svg></span></button>`).join('');
+function draw(){
+  const left=3-B.out.length,full=!left,kept=TILES.map((_,n)=>n).filter(n=>!B.out.includes(n));
+  const done=kept.filter(n=>B.ans[n]).length;
+  boardEl.querySelectorAll('.tile').forEach(b=>{const n=+b.dataset.n,o=B.out.includes(n),a=B.ans[n]||'',w=full&&!o&&!!a;
+    b.classList.toggle('out',o);b.classList.toggle('keep',full&&!o&&!a);b.classList.toggle('done',w);
+    b.querySelector('.tag').textContent=o?'Removed':w?'Written ✓':full?'Tap to write':'Tap to remove';
+    const an=b.querySelector('.ans');an.hidden=!(full&&!o&&a);an.textContent=a;
+    b.setAttribute('aria-label',`${TILES[n][0]}. ${o?'Removed. Tap to bring it back.':full?(w?'Written. Tap to edit.':'Tap to write your sentences.'):'Tap to remove.'}`)});
+  $('#count').textContent=full?done:left;
+  $('#stepT').textContent=full?(done>=6?'All 6 written':'Write your 6 boxes'):`Remove ${left} box${left===1?'':'es'}`;
+  $('#stepP').textContent=full?(done>=6?'Now practice them out loud until you can say each one with no mistakes.':`${done} of 6 written. Tap a box to write in it.`):'Tap the boxes you don\'t want to do. The 6 left are the ones you\'ll write and practice.';
+  $('#dots').innerHTML=full?Array.from({length:6},(_,i)=>`<i class="${i<done?'on':''}"></i>`).join(''):Array.from({length:3},(_,i)=>`<i class="${i<B.out.length?'on':''}"></i>`).join('');
+  $('#reset').hidden=!B.out.length;
+}
+function changed(){B.t=Date.now();keepLocal();draw();cloudSoon()}
+boardEl.addEventListener('click',e=>{const b=e.target.closest('.tile');if(!b)return;const n=+b.dataset.n;
+  if(B.out.includes(n))B.out=B.out.filter(x=>x!==n);else if(B.out.length<3)B.out.push(n);else return openWrite(n);
+  changed()});
+$('#reset').addEventListener('click',()=>{B.out=[];changed()});
+$('#print').addEventListener('click',()=>{try{print()}catch(e){}});
+
+/* writing */
+const dlg=$('#write'),ta=$('#wText');let cur=-1;
+const len=()=>{const n=ta.value.split('\n').filter(s=>s.trim()).length;$('#wLen').textContent=n?`${n} line${n===1?'':'s'}`:''};
+function openWrite(n){cur=n;$('#wTitle').textContent=TILES[n][0];$('#wPrompt').textContent=TILES[n][2];ta.value=B.ans[n]||'';len();
+  try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
+const closeWrite=()=>{try{dlg.close()}catch(e){dlg.removeAttribute('open')}};
+ta.addEventListener('input',len);
+$('#wForm').addEventListener('submit',e=>{e.preventDefault();const v=ta.value.replace(/\s+$/,'').slice(0,2000);
+  if(v.trim())B.ans[cur]=v;else delete B.ans[cur];closeWrite();changed()});
+$('#wCancel').addEventListener('click',closeWrite);
+dlg.querySelectorAll('.keys button').forEach(b=>b.addEventListener('click',()=>{ta.setRangeText(b.textContent,ta.selectionStart,ta.selectionEnd,'end');ta.focus();len()}));
+
+/* account sync: the board lives in study_state.data.boards.spanish1, next to your decks */
+const SB_URL='https://ylmqvrefuphrbldrslvi.supabase.co',PUBKEY='sb_publishable_1vrWWfnBt5fKZrKxgurGUQ_jmiFSnhI';
+let sb=null,uid=null,busy=false,again=false,t=0;
+const sync=(m,link)=>{$('#sync').innerHTML=esc(m)+(link?` <a href="../#finals">Sign in</a>`:'')};
+async function row(){const{data,error}=await sb.from('study_state').select('data').eq('user_id',uid).maybeSingle();if(error)throw error;return data?.data||null}
+async function pushNow(){
+  if(!uid)return;if(busy){again=true;return}busy=true;sync('Saving…');
+  try{const d=await row()||{decks:[],log:{},focus:{},exams:[]};
+    d.boards=d.boards&&typeof d.boards==='object'?d.boards:{};d.boards.spanish1=B;
+    const{error}=await sb.from('study_state').upsert({user_id:uid,data:d},{onConflict:'user_id'});if(error)throw error;
+    try{const c=JSON.parse(localStorage.getItem('study.acct'));if(c&&typeof c==='object'){c.boards={...(c.boards||{}),spanish1:B};localStorage.setItem('study.acct',JSON.stringify(c))}}catch(e){}
+    sync('Saved to your account');
+  }catch(e){sync('Saved on this device. Account save failed, trying again soon.');clearTimeout(t);t=setTimeout(pushNow,15000)}
+  busy=false;if(again){again=false;pushNow()}
+}
+const cloudSoon=()=>{if(!uid){sync(sb?'Saved on this device.':'Saved on this device.',!!sb);return}clearTimeout(t);t=setTimeout(pushNow,600)};
+async function start(){
+  try{if(!window.supabase)throw 0;sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'study-auth'}})}catch(e){sync('Saved on this device.');return}
+  try{const{data}=await sb.auth.getSession();uid=data.session?.user?.id||null}catch(e){}
+  if(!uid){sync('Saved on this device.',true);return}
+  try{const d=await row(),s=d?.boards?.spanish1;
+    if(s&&(+s.t||0)>B.t){B=tidy(s);keepLocal();draw();sync('Saved to your account')}
+    else if(B.t)pushNow();else sync('Saved to your account');
+  }catch(e){sync('Couldn\'t reach your account. Saved on this device.')}
+}
+draw();start();
+addEventListener('storage',e=>{if(e.key===LKEY&&e.newValue){try{B=tidy(JSON.parse(e.newValue));draw()}catch(x){}}});
+}
+</script>
+</body>
+</html>

@@ -240,7 +240,7 @@ if(!S||!Array.isArray(S.decks))S=sample();
 S.log||={};S.focus||={};S.exams||=[];S.boards||={};
 let cloud=null,viewing=null,admin=null,shared=[];
 const target=()=>viewing?.uid||cloud.uid;
-const save=()=>{if(!viewing)try{localStorage.setItem(cloud?'study.acct':KEY,JSON.stringify(S))}catch(e){if(!cloud)toast('Could not save in this browser')}if(cloud)pushSoon()};
+const save=()=>{if(!viewing)try{const k=cloud?'study.acct':KEY;try{const o=JSON.parse(localStorage.getItem(k));if(o?.boards)S.boards={...S.boards,...o.boards}}catch(e){}localStorage.setItem(k,JSON.stringify(S))}catch(e){if(!cloud)toast('Could not save in this browser')}if(cloud)pushSoon()};
 let pushSoon=()=>{};
 
 let tt;
@@ -602,7 +602,7 @@ function renderFinals(){
         ${ed?`<button class="btn sm" data-xe="${esc(x.id)}">Edit</button>`:''}
       </div>
     </div>`};
-  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?`<a class="card boardlink" href="board.html" target="_blank" rel="noopener"><div><h3>Spanish 1 choice board</h3><p class="mute small">The 3x3 board: pick 6 boxes. Opens in a new tab.</p></div><span class="btn pri">Open board ↗</span></a>`:'')+`
+  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?`<a class="card boardlink" href="spanish1/" target="_blank" rel="noopener"><div><h3>Spanish 1 choice board</h3><p class="mute small">study.chappy.fish/spanish1 · cross out 3, write the other 6. Opens in a new tab.</p></div><span class="btn pri">Open board ↗</span></a>`:'')+`
     ${nx?`<div class="card nextx">
       <div><p class="mute">Next ${esc(label)} final</p><h2 style="font-size:clamp(26px,4vw,36px)">${esc(nx.name)}</h2><p>${esc(fmtExam(nx))}${nx.place?' · '+esc(nx.place):''}</p></div>
       <div class="cd"><b>${daysTo(nx)}</b><span>${daysTo(nx)===1?'day left':'days left'}</span></div>
@@ -722,6 +722,7 @@ pushSoon=()=>{dirty=true;clearTimeout(pushT);pushT=setTimeout(push,800)};
 async function push(){
   if(!cloud||pushing||!dirty)return;pushing=true;dirty=false;status('Saving…');
   try{
+    try{const r=await pull();if(r?.data?.boards)S.boards={...S.boards,...r.data.boards}}catch(e){} // the Spanish 1 page writes boards on its own
     const{data,error}=await sb.from('study_state').upsert({user_id:target(),data:S},{onConflict:'user_id'}).select('updated_at').single();
     if(error)throw error;seen=data.updated_at;status(syncedMsg());
   }catch(e){dirty=true;status('Not saved yet. '+friendly(e)+' Trying again shortly.');pushT=setTimeout(push,15000)}
