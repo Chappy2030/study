@@ -46,18 +46,35 @@ main{padding:0 max(5vw,16px) 56px;margin-top:clamp(-70px,-7vw,-50px);position:re
 .rules div{border:1px solid #ffffff30;border-radius:18px;padding:16px 18px;background:#ffffff0d}
 .rules b{display:block;font:700 18px Rubik,sans-serif;color:var(--sun);margin-bottom:4px}
 .rules p{margin:0;color:#e9e4ff}
+.tile{font:inherit;text-align:left;border-left:0;border-right:0;border-bottom:0;cursor:pointer;width:100%;color:inherit}
+.tile .x{position:absolute;inset:0;border-radius:22px;pointer-events:none;opacity:0;transition:opacity .2s}
+.tile .x svg{width:100%;height:100%;stroke:var(--coral);stroke-width:2.2;stroke-linecap:round;fill:none}
+.tile.out{background:#efeaf8;box-shadow:0 8px 0 #b8aed3,0 18px 40px #0003;border-top-color:#b8aed3}
+.tile.out .x{opacity:1}
+.tile.out h2,.tile.out p,.tile.out .ico,.tile.out .pg{opacity:.4}
+.tile.out h2{text-decoration:line-through}
+.tile .tag{position:absolute;top:14px;right:14px;font:700 12px "Nunito Sans",sans-serif;border-radius:999px;padding:3px 10px;background:var(--coral);color:#fff;display:none}
+.tile.out .tag{display:block}
+.tile.keep .tag{display:block;background:#12a150}
+.step{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--sun);color:var(--deep);border-radius:18px;padding:14px 18px;margin-bottom:clamp(14px,2vw,20px);box-shadow:0 8px 24px #0003}
+.step b{font:700 clamp(18px,2vw,22px) Rubik,sans-serif}
+.step p{margin:2px 0 0;font-size:15px}
+.step button{font:700 15px "Nunito Sans",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid var(--deep);background:transparent;color:var(--deep);cursor:pointer}
+.step button:hover{background:#ffffff66}
+.board.full .tile:not(.out){cursor:default}
 @media(prefers-reduced-motion:reduce){.tile{transition:none}}
-@media print{body{background:#fff}header{background:#fff;color:var(--deep);padding:0 0 16px}.top,.elige,header::before,header::after,.rules{display:none}.sub{color:var(--deep)}main{margin:0;padding:0}.tile{box-shadow:none;border:2px solid var(--deep);border-top-width:8px;break-inside:avoid;min-height:200px}}
+@media print{body{background:#fff}header{background:#fff;color:var(--deep);padding:0 0 16px}.top,.elige,.step,.tile .tag,header::before,header::after,.rules{display:none}.sub{color:var(--deep)}main{margin:0;padding:0}.tile{box-shadow:none;border:2px solid var(--deep);border-top-width:8px;break-inside:avoid;min-height:200px}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <div class="top"><a href="index.html#finals">← Back to Study</a><button type="button" id="print">Print</button></div>
   <h1>Spanish 1 choice board</h1>
-  <p class="sub">Pick 6 boxes and practice them out loud until you can say each one with no mistakes. Don't use the examples from the worksheet in your answers.</p>
+  <p class="sub">Remove 3 boxes, then practice the other 6 out loud until you can say each one with no mistakes. Don't use the examples from the worksheet in your answers.</p>
   <div class="elige" aria-hidden="true"><b>6</b><span>de 9</span></div>
 </div></header>
 <main>
+  <div class="step" id="step" aria-live="polite"></div>
   <div class="board" id="board"></div>
   <div class="rules">
     <div><b>Start at 30 points</b><p>Each box you have to redo takes 2 points off.</p></div>
@@ -87,9 +104,33 @@ const TILES=[
   ['Difícil y fácil','scale','#e0457b','2 classes that are hard for you and 2 that are easy for you, in 4 separate sentences.',''],
   ['Verbos de la escuela','pencil','#12a150','4 school verbs conjugated with different subjects, with their English translations.','Pg. 111-112'],
   ['Oraciones','chat','#5b3fd6','2 complete sentences, at least 5 words each, using school verbs, with their English translations.','Pg. 111-112']];
-document.getElementById('board').innerHTML=TILES.map(([t,i,c,p,pg])=>`<article class="tile" style="--c:${c}">
+const KEY='study.board.spanish1.out';
+let out=[];try{out=JSON.parse(localStorage.getItem(KEY)||'[]').filter(n=>Number.isInteger(n)&&n>=0&&n<9).slice(0,3)}catch(e){}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(out))}catch(e){}};
+const boardEl=document.getElementById('board'),stepEl=document.getElementById('step'),badge=document.querySelector('.elige');
+boardEl.innerHTML=TILES.map(([t,i,c,p,pg],n)=>`<button type="button" class="tile" data-n="${n}" style="--c:${c}">
   <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg></div>
-  <h2>${t}</h2><p>${p}</p>${pg?`<span class="pg">${pg}</span>`:''}</article>`).join('');
+  <h2>${t}</h2><p>${p}</p>${pg?`<span class="pg">${pg}</span>`:''}
+  <span class="tag"></span>
+  <span class="x" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M8 8L92 92M92 8L8 92" vector-effect="non-scaling-stroke"/></svg></span></button>`).join('');
+function draw(){
+  const left=3-out.length,full=!left;
+  boardEl.classList.toggle('full',full);
+  boardEl.querySelectorAll('.tile').forEach(b=>{const n=+b.dataset.n,o=out.includes(n);
+    b.classList.toggle('out',o);b.classList.toggle('keep',full&&!o);
+    b.querySelector('.tag').textContent=o?'Removed':full?'Doing':'';
+    b.setAttribute('aria-pressed',o);
+    b.setAttribute('aria-label',`${TILES[n][0]}: ${o?'removed, tap to bring back':full?'one of your 6':'tap to remove'}`)});
+  badge.innerHTML=full?'<b>6</b><span>ready</span>':`<b>${left}</b><span>to remove</span>`;
+  stepEl.innerHTML=full
+    ?`<div><b>Your 6 boxes are set</b><p>Practice these out loud. Tap a crossed-out box to bring it back.</p></div><button type="button" id="reset">Start over</button>`
+    :`<div><b>Step 1: remove ${left} box${left===1?'':'es'}</b><p>Tap the ${out.length?'':'3 '}box${left===1?'':'es'} you don't want to do. The 6 left are the ones you'll practice.</p></div>${out.length?'<button type="button" id="reset">Start over</button>':''}`;
+}
+boardEl.addEventListener('click',e=>{const b=e.target.closest('.tile');if(!b)return;const n=+b.dataset.n;
+  if(out.includes(n))out=out.filter(x=>x!==n);else if(out.length<3)out.push(n);else return;
+  keep();draw()});
+stepEl.addEventListener('click',e=>{if(e.target.id==='reset'){out=[];keep();draw()}});
+draw();
 document.getElementById('print').addEventListener('click',()=>{try{window.print()}catch(e){}});
 }
 </script>
