@@ -124,16 +124,7 @@ main section[hidden]{display:none}
 .grades button span{font-size:13px;font-weight:500;color:var(--mute)}
 .grades button[aria-pressed=true]{background:var(--nav);color:#fff;border-color:var(--nav)}
 .grades button[aria-pressed=true] span{color:#c9d6ff}
-.board-wrap{margin-bottom:18px;display:grid;gap:14px}
-.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--ink);border-radius:6px;overflow:hidden}
-@media(max-width:700px){.board{grid-template-columns:minmax(0,1fr)}}
-.board .cell{display:grid;grid-template-rows:auto 1fr auto;gap:8px;padding:12px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);background:#fff;min-height:220px}
-.board .cell:nth-child(3n){border-right:0}.board .cell:nth-child(n+7){border-bottom:0}
-@media(max-width:700px){.board .cell{border-right:0;border-bottom:1px solid var(--ink)}.board .cell:last-child{border-bottom:0}}
-.board .cell p{font-size:15px;line-height:1.35}
-.board .cell textarea{min-height:110px;border-style:dashed}
-.board .cell.done{background:#e8f7f0}
-.bcount{font-weight:700;color:var(--mute)}.bcount.ok{color:var(--green)}
+.boardlink{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;text-decoration:none;color:inherit}
 .subs{display:grid;gap:12px;margin-bottom:18px;padding:18px}
 .dept{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:start}
 .dept>p{font-size:14px;font-weight:600;color:var(--mute);padding-top:9px}
@@ -582,7 +573,6 @@ async function loadFinals(){
 }
 const upcoming=()=>finals.filter(x=>inGrade(x)&&examAt(x)>=Date.now()-3*3600e3).sort((a,b)=>examAt(a)-examAt(b));
 function renderFinals(){
-  if(document.activeElement?.closest?.('#finals .board'))return; // don't wipe a choice-board box while it's being typed in
   const gradeBar=`<div class="grades" role="group" aria-label="Grade">${GRADES.map(g=>`<button data-grade="${g}" aria-pressed="${g===myGrade}">${g}<span>${finals.filter(x=>x.grade===g).length||''}</span></button>`).join('')}</div>`;
   if(!myGrade){$('#finals').innerHTML=gradeBar+`<div class="card done"><h2>Pick your grade</h2><p class="mute" style="margin-top:8px">Choose your grade above to see your finals schedule.</p></div>`;return}
   const subs=subjectsFor(myGrade),all=subs.flatMap(([,c])=>c);
@@ -612,7 +602,7 @@ function renderFinals(){
         ${ed?`<button class="btn sm" data-xe="${esc(x.id)}">Edit</button>`:''}
       </div>
     </div>`};
-  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?boardHTML():'')+`
+  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?`<a class="card boardlink" href="board.html" target="_blank" rel="noopener"><div><h3>Spanish 1 choice board</h3><p class="mute small">The 3x3 board: pick 6 boxes. Opens in a new tab.</p></div><span class="btn pri">Open board ↗</span></a>`:'')+`
     ${nx?`<div class="card nextx">
       <div><p class="mute">Next ${esc(label)} final</p><h2 style="font-size:clamp(26px,4vw,36px)">${esc(nx.name)}</h2><p>${esc(fmtExam(nx))}${nx.place?' · '+esc(nx.place):''}</p></div>
       <div class="cd"><b>${daysTo(nx)}</b><span>${daysTo(nx)===1?'day left':'days left'}</span></div>
@@ -649,43 +639,6 @@ function examDialog(x){
   $('#xDel')?.addEventListener('click',()=>{dlg.close();ask(`Delete “${x.name}” for everyone?`,'Delete',()=>{
     sb.from('study_finals').delete().eq('id',x.id).then(({error})=>{if(error)toast('Not deleted. '+friendly(error));else{toast('Final deleted');loadFinals()}})})});
 }
-/* Spanish 1 choice board: 9 prompts, do any 6 */
-const BOARD=[
-  'Ages of 4 of your family members.',
-  '4 sentences using personality adjectives to describe your friends: 2 male, 2 female. (Pg. 71-72)',
-  '4 sentences using physical adjectives to describe yourself, with English translation. (Pg. 79-80)',
-  '4 possessive adjectives with a family member, in Spanish with English translation. (Pg. 95)',
-  'The times you have 4 classes.',
-  '3 classes you have in the morning and 3 you have in the afternoon.',
-  'Say 2 classes that are hard for you and 2 that are easy for you, in 4 separate sentences.',
-  '4 verbos de la escuela (Pg. 111-112) conjugated with different subjects, with English translations.',
-  '2 complete sentences (at least 5 words) using verbos de la escuela (Pg. 111-112), with English translations.'];
-const board=()=>{S.boards||={};const b=S.boards.spanish1||={a:Array(9).fill(''),d:Array(9).fill(false)};return b};
-const boardCount=()=>board().d.filter(Boolean).length;
-function boardHTML(){
-  const b=board(),n=boardCount();
-  return `<div class="card board-wrap"><div class="row" style="justify-content:space-between"><div><h2>Spanish 1 choice board</h2><p class="mute small">Do any 6 boxes. Practice each one until you can say it with no mistakes.</p></div>
-    <div class="row"><span class="bcount${n>=6?' ok':''}" id="bCount">${n} of 6 ready</span><button class="btn sm" id="bClear">Clear board</button></div></div>
-    <div class="board">${BOARD.map((p,i)=>`<div class="cell${b.d[i]?' done':''}" data-i="${i}">
-      <p>${esc(p)}</p>
-      <textarea class="f" data-bi="${i}" aria-label="Box ${i+1} answer" placeholder="Your answer">${esc(b.a[i]||'')}</textarea>
-      <label class="row small"><input type="checkbox" data-bd="${i}"${b.d[i]?' checked':''} style="width:20px;height:20px"> Ready</label>
-    </div>`).join('')}</div></div>`;
-}
-let boardT=0;
-$('#finals').addEventListener('input',e=>{
-  const i=e.target.dataset.bi;if(i==null)return;
-  board().a[+i]=e.target.value;clearTimeout(boardT);boardT=setTimeout(save,700);
-});
-$('#finals').addEventListener('change',e=>{
-  const i=e.target.dataset.bd;if(i==null)return;
-  board().d[+i]=e.target.checked;save();
-  e.target.closest('.cell').classList.toggle('done',e.target.checked);
-  const n=boardCount(),c=$('#bCount');c.textContent=`${n} of 6 ready`;c.classList.toggle('ok',n>=6);
-});
-$('#finals').addEventListener('click',e=>{
-  if(e.target.id==='bClear'){ask('Clear every box on the choice board?','Clear',()=>{delete S.boards.spanish1;save();renderFinals()});return}
-});
 $('#finals').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const x=finals.find(y=>y.id===(b.dataset.cram||b.dataset.xq||b.dataset.xe||b.dataset.xadd));

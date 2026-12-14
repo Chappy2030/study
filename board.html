@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spanish 1 choice board</title>
+<meta name="claude:search" content="A Spanish 1 choice board: a 3x3 grid of nine speaking tasks about family, friends, yourself, possessive adjectives, class times, classes, and school verbs. Students pick any six boxes. Bold coral and deep purple poster style with a sunny accent. Also known as a tic-tac-toe board, choice menu or learning menu.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Nunito+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--coral:#ff5a6e;--deep:#221548;--sun:#ffc83d;--paper:#fff;--ink:#221548;--soft:#ffe3e7}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--deep);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+a{color:inherit}
+header{position:relative;overflow:hidden;background:var(--coral);color:#fff;padding:clamp(28px,5vw,56px) max(5vw,16px) clamp(70px,9vw,110px)}
+header .wrap,main{max-width:1100px;margin:0 auto}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:clamp(18px,3vw,34px)}
+.top a,.top button{font:700 15px "Nunito Sans",sans-serif;color:#fff;background:#ffffff24;border:1px solid #ffffff55;border-radius:999px;min-height:44px;padding:0 18px;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+.top a:hover,.top button:hover{background:#ffffff3a}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+h1{font:800 clamp(40px,7vw,76px)/1 Rubik,system-ui,sans-serif;margin:0;letter-spacing:-.01em;max-width:12ch}
+.sub{font-size:clamp(17px,2vw,20px);margin:14px 0 0;max-width:56ch;color:#fff}
+.elige{position:absolute;right:max(5vw,16px);top:50%;transform:translateY(-30%) rotate(8deg);width:clamp(120px,17vw,190px);aspect-ratio:1;border-radius:50%;background:var(--sun);color:var(--deep);display:grid;place-content:center;text-align:center;box-shadow:0 10px 0 #0002}
+.elige b{display:block;font:800 clamp(44px,6vw,70px)/.9 Rubik,sans-serif}
+.elige span{font:700 clamp(14px,1.6vw,18px) Rubik,sans-serif}
+@media(max-width:640px){.elige{position:static;transform:rotate(6deg);margin-top:22px}}
+/* decorative dots */
+header::before,header::after{content:"";position:absolute;border-radius:50%;background:#ffffff1c}
+header::before{width:320px;height:320px;left:-90px;bottom:-200px}
+header::after{width:160px;height:160px;right:24%;top:-70px}
+main{padding:0 max(5vw,16px) 56px;margin-top:clamp(-70px,-7vw,-50px);position:relative}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.6vw,18px)}
+@media(max-width:760px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.board{grid-template-columns:minmax(0,1fr)}}
+.tile{position:relative;background:var(--paper);border-radius:22px;padding:22px 20px 20px;min-height:230px;display:flex;flex-direction:column;gap:10px;box-shadow:0 8px 0 var(--c),0 18px 40px #0004;border-top:8px solid var(--c);transition:transform .15s}
+.tile:hover{transform:translateY(-3px)}
+.tile .ico{width:52px;height:52px;border-radius:16px;background:color-mix(in srgb,var(--c) 18%,#fff);display:grid;place-items:center}
+.tile .ico svg{width:30px;height:30px;stroke:var(--c);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tile h2{font:700 clamp(21px,2.2vw,25px)/1.1 Rubik,sans-serif;margin:4px 0 0;color:var(--deep)}
+.tile p{margin:0;font-size:16px;color:#3b3160}
+.tile .pg{margin-top:auto;align-self:flex-start;font-weight:700;font-size:13px;color:var(--deep);background:var(--soft);border-radius:999px;padding:3px 12px}
+.rules{margin-top:clamp(22px,3vw,34px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;color:#fff}
+@media(max-width:760px){.rules{grid-template-columns:minmax(0,1fr)}}
+.rules div{border:1px solid #ffffff30;border-radius:18px;padding:16px 18px;background:#ffffff0d}
+.rules b{display:block;font:700 18px Rubik,sans-serif;color:var(--sun);margin-bottom:4px}
+.rules p{margin:0;color:#e9e4ff}
+@media(prefers-reduced-motion:reduce){.tile{transition:none}}
+@media print{body{background:#fff}header{background:#fff;color:var(--deep);padding:0 0 16px}.top,.elige,header::before,header::after,.rules{display:none}.sub{color:var(--deep)}main{margin:0;padding:0}.tile{box-shadow:none;border:2px solid var(--deep);border-top-width:8px;break-inside:avoid;min-height:200px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top"><a href="index.html#finals">← Back to Study</a><button type="button" id="print">Print</button></div>
+  <h1>Spanish 1 choice board</h1>
+  <p class="sub">Pick 6 boxes and practice them out loud until you can say each one with no mistakes. Don't use the examples from the worksheet in your answers.</p>
+  <div class="elige" aria-hidden="true"><b>6</b><span>de 9</span></div>
+</div></header>
+<main>
+  <div class="board" id="board"></div>
+  <div class="rules">
+    <div><b>Start at 30 points</b><p>Each box you have to redo takes 2 points off.</p></div>
+    <div><b>One box at a time</b><p>Tell Mrs. Widmer which box you're doing and hand her your paper.</p></div>
+    <div><b>Practice first</b><p>A grammar mistake sends you back to your seat to practice and try again later.</p></div>
+  </div>
+</main>
+<script>
+{
+const ICONS={
+  fam:'<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M2.5 20c.6-4 3-6 5.5-6s4.9 2 5.5 6M13.5 20c.4-3 1.8-4.6 3.5-4.6s3.1 1.6 3.5 4.6"/>',
+  smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.5 2.3 2.2 4 2.2s3-.7 4-2.2"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+  me:'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4.4 3.8-7 7.5-7s6.7 2.6 7.5 7"/>',
+  key:'<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  scale:'<path d="M12 4v16M6 20h12M5 8h14"/><path d="M5 8l-3 6c0 1.7 1.3 3 3 3s3-1.3 3-3zM19 8l-3 6c0 1.7 1.3 3 3 3s3-1.3 3-3z"/>',
+  pencil:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>'};
+const TILES=[
+  ['La familia','fam','#ff5a6e','Ages of 4 of your family members.',''],
+  ['Mis amigos','smile','#7c4dff','4 sentences using personality adjectives to describe your friends: 2 male, 2 female.','Pg. 71-72'],
+  ['¿Cómo soy yo?','me','#00a6a6','4 sentences using physical adjectives to describe yourself, with the English translation.','Pg. 79-80'],
+  ['Posesivos','key','#ff8a00','4 possessive adjectives with a family member, in Spanish with the English translation.','Pg. 95'],
+  ['¿A qué hora?','clock','#2f6bff','The times you have 4 classes.',''],
+  ['Mañana y tarde','sun','#e0a100','3 classes you have in the morning and 3 you have in the afternoon.',''],
+  ['Difícil y fácil','scale','#e0457b','2 classes that are hard for you and 2 that are easy for you, in 4 separate sentences.',''],
+  ['Verbos de la escuela','pencil','#12a150','4 school verbs conjugated with different subjects, with their English translations.','Pg. 111-112'],
+  ['Oraciones','chat','#5b3fd6','2 complete sentences, at least 5 words each, using school verbs, with their English translations.','Pg. 111-112']];
+document.getElementById('board').innerHTML=TILES.map(([t,i,c,p,pg])=>`<article class="tile" style="--c:${c}">
+  <div class="ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[i]}</svg></div>
+  <h2>${t}</h2><p>${p}</p>${pg?`<span class="pg">${pg}</span>`:''}</article>`).join('');
+document.getElementById('print').addEventListener('click',()=>{try{window.print()}catch(e){}});
+}
+</script>
+</body>
+</html>
