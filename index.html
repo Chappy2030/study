@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study</title>
+<meta name="claude:search" content="A flashcard study app with decks, spaced-repetition review, multiple-choice quizzes, a focus timer and a daily streak. Flip a card, rate how well you knew it, and it comes back when you are about to forget it. Bright white cards on a soft blue glow with a serif title. Also known as a flashcards app, revision tool or Anki-style trainer.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/hanken-grotesk-latin.woff2) format("woff2")}
+:root{color-scheme:light;--bg:#f6f8fc;--card:#fff;--ink:#0b1324;--mute:#5f6b80;--line:#e4e8f0;--panel:#f1f4f9;--blue:#1f5eff;--cyan:#38bdf8;--nav:#0b1a3a;--red:#f43f6e;--green:#10a36b;--amber:#f59e0b;--sh:0 1px 2px #0b13240d,0 10px 30px #0b132412;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+.glow{position:relative;isolation:isolate}
+.glow::before{content:"";position:absolute;z-index:-1;left:4%;right:4%;top:0;height:460px;background:radial-gradient(38% 60% at 28% 50%,#38bdf8,transparent 70%),radial-gradient(42% 65% at 72% 45%,#1f5eff,transparent 70%);filter:blur(70px);opacity:.22;pointer-events:none}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+h1{font:600 clamp(32px,5vw,46px)/1.05 var(--serif);margin:0;flex:1}
+h2{font:600 26px/1.1 var(--serif);margin:0 0 4px}
+h3{font-size:17px;margin:0}
+p{margin:0}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+nav{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 1px 2px #0b13240d;overflow-x:auto}
+nav button{border:0;background:none;min-height:40px;padding:0 16px;border-radius:999px;font-weight:500;cursor:pointer;white-space:nowrap}
+nav button[aria-current=page]{background:var(--nav);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:500;box-shadow:0 1px 2px #0b13240d;cursor:pointer;white-space:nowrap}
+.btn:active{background:var(--nav);color:#fff}
+.btn.pri{border-color:var(--blue);background:linear-gradient(180deg,#3d78ff,var(--blue));color:#fff;font-weight:600;box-shadow:inset 0 1px 0 #ffffff40,0 6px 16px #1f5eff38}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:default}
+.link{border:0;background:none;padding:6px 2px;color:var(--blue);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px}
+.f{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px}
+textarea.f{min-height:90px;resize:vertical}
+label.l{display:grid;gap:4px;font-weight:500;font-size:14px}
+main section[hidden]{display:none}
+
+/* today */
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+.big{font:600 clamp(48px,8vw,72px)/1 var(--serif)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.stats div{background:var(--panel);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font-size:24px;line-height:1.1}
+.bars{display:flex;align-items:flex-end;gap:4px;height:110px;margin-top:12px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+.bars i{display:block;width:100%;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#3d78ff,var(--blue));min-height:3px}
+.bars i.z{background:var(--line)}
+.bars span{font-size:13px;color:var(--mute)}
+.deck{display:grid;gap:10px}
+.deck .due{font-weight:600;color:var(--blue)}
+.meter{height:8px;border-radius:99px;background:var(--panel);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--green);border-radius:99px}
+
+/* review */
+.stage{max-width:680px;margin:0 auto;display:grid;gap:16px}
+.flash{min-height:300px;display:grid;place-items:center;text-align:center;padding:32px 24px;cursor:pointer;position:relative;border-radius:22px}
+.flash .q{font:600 clamp(24px,4vw,34px)/1.2 var(--serif);white-space:pre-wrap}
+.flash .a{font-size:20px;white-space:pre-wrap;border-top:1px dashed var(--line);margin-top:20px;padding-top:20px;width:100%}
+.flash .tag{position:absolute;top:14px;left:18px;font-size:13px;color:var(--mute)}
+.rate{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rate button{display:grid;gap:2px;padding:10px 4px;min-height:60px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;box-shadow:0 1px 2px #0b13240d}
+.rate button small{font-weight:400;color:var(--mute);font-size:13px}
+.rate .r1{color:var(--red)}.rate .r2{color:var(--amber)}.rate .r3{color:var(--green)}.rate .r4{color:var(--blue)}
+.prog{height:6px;background:var(--line);border-radius:99px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--blue);transition:width .3s}
+.opts{display:grid;gap:10px}
+.opts button{text-align:left;padding:14px 16px;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);cursor:pointer;white-space:pre-wrap;box-shadow:0 1px 2px #0b13240d}
+.opts button.ok{border-color:var(--green);background:#e8f7f0}
+.opts button.no{border-color:var(--red);background:#fdecf1}
+.done{text-align:center;padding:40px 20px}
+
+/* edit */
+.ed{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px}
+@media(max-width:760px){.ed{grid-template-columns:minmax(0,1fr)}}
+.dlist{display:grid;gap:6px;align-content:start}
+.dlist button{text-align:left;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid transparent;background:none;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.dlist button[aria-current=true]{background:var(--card);border-color:var(--line);box-shadow:var(--sh);font-weight:600}
+.clist{display:grid;gap:8px;margin-top:12px}
+.ci{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.ci p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){.ci{grid-template-columns:minmax(0,1fr) auto}.ci p.ans{grid-column:1;color:var(--mute)}}
+
+/* timer */
+.timer{display:grid;place-items:center;gap:18px;text-align:center;padding:30px 20px}
+.dial{width:min(300px,70vw);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--blue) calc(var(--p)*1%),var(--panel) 0);position:relative}
+.dial::after{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--card)}
+.dial span{position:relative;z-index:1;font:600 clamp(48px,10vw,68px)/1 var(--serif);font-variant-numeric:tabular-nums}
+.dial small{position:absolute;z-index:1;bottom:28%;color:var(--mute)}
+
+dialog{border:1px solid var(--line);border-radius:18px;padding:0;width:min(480px,calc(100vw - 24px));background:var(--card);color:var(--ink);box-shadow:0 24px 60px #0b132440}
+dialog::backdrop{background:#0b132455}
+dialog form{display:grid;gap:14px;padding:22px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--nav);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+footer{padding-bottom:40px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band glow"><div class="wrap">
+  <h1>Study</h1>
+  <nav aria-label="Sections">
+    <button data-v="today">Today</button>
+    <button data-v="review">Review</button>
+    <button data-v="quiz">Quiz</button>
+    <button data-v="decks">Decks</button>
+    <button data-v="focus">Focus</button>
+  </nav>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <section id="today"></section>
+  <section id="review" hidden></section>
+  <section id="quiz" hidden></section>
+  <section id="decks" hidden></section>
+  <section id="focus" hidden>
+    <div class="card timer">
+      <div class="row" id="tModes">
+        <button class="btn sm" data-m="25">Focus 25</button>
+        <button class="btn sm" data-m="50">Focus 50</button>
+        <button class="btn sm" data-m="5">Break 5</button>
+        <button class="btn sm" data-m="15">Break 15</button>
+      </div>
+      <div class="dial" id="dial" style="--p:0"><span id="tTime">25:00</span><small id="tLbl">Focus</small></div>
+      <div class="row"><button class="btn pri" id="tGo">Start</button><button class="btn" id="tReset">Reset</button></div>
+      <p class="mute" id="tDone">0 focus sessions today</p>
+    </div>
+  </section>
+</div></main>
+
+<footer class="band"><div class="wrap row small mute">
+  <span>Saved in this browser.</span>
+  <button class="link" id="exp">Export backup</button>
+  <label class="link" for="imp" style="cursor:pointer">Import backup</label>
+  <input type="file" id="imp" accept=".json,application/json" hidden>
+</div></footer>
+
+<dialog id="dlg"><form method="dialog" id="dForm"></form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const KEY='study.v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const pad=n=>String(n).padStart(2,'0');
+const dkey=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const DAY=864e5;
+const now=()=>Date.now();
+
+const sample=()=>{
+  const mk=(q,a)=>({id:uid(),q,a,due:0,ivl:0,ease:2.5,reps:0,lapses:0});
+  return {decks:[
+    {id:uid(),name:'Spanish basics',sample:true,cards:[['hola','hello'],['gracias','thank you'],['el perro','the dog'],['la casa','the house'],['comer','to eat'],['beber','to drink'],['ayer','yesterday'],['mañana','tomorrow / morning'],['la biblioteca','the library'],['¿Dónde está…?','Where is…?']].map(x=>mk(...x))},
+    {id:uid(),name:'Cell biology',sample:true,cards:[['Mitochondria','Makes ATP through cellular respiration'],['Ribosome','Builds proteins from mRNA'],['Nucleus','Holds the cell\'s DNA'],['Cell membrane','Controls what enters and leaves the cell'],['Chloroplast','Site of photosynthesis in plant cells'],['Golgi apparatus','Packages and ships proteins']].map(x=>mk(...x))}
+  ],log:{},focus:{}};
+};
+
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!Array.isArray(S.decks))S=sample();
+S.log||={};S.focus||={};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save in this browser')}};
+
+let tt;
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)};
+
+const isDue=c=>c.due<=now();
+const dueOf=d=>d.cards.filter(isDue);
+const known=d=>d.cards.filter(c=>c.ivl>=21).length;
+const deckById=id=>S.decks.find(d=>d.id===id);
+let cur=S.decks[0]?.id;
+
+/* spaced repetition (SM-2 style) */
+const next=(c,g)=>{
+  const c2={...c};
+  if(g===1){c2.lapses++;c2.reps=0;c2.ivl=0;c2.ease=Math.max(1.3,c.ease-.2);c2.due=now()+10*60e3;return c2}
+  if(g===2)c2.ease=Math.max(1.3,c.ease-.15);
+  if(g===4)c2.ease=c.ease+.15;
+  if(c.reps===0)c2.ivl=g===2?1:g===3?1:4;
+  else if(c.reps===1)c2.ivl=g===2?3:g===3?4:7;
+  else c2.ivl=Math.round(c.ivl*(g===2?1.2:g===3?c2.ease:c2.ease*1.3));
+  c2.reps++;
+  const d=new Date();d.setHours(4,0,0,0);
+  c2.due=d.getTime()+c2.ivl*DAY;
+  return c2;
+};
+const label=(c,g)=>{
+  if(g===1)return '10 min';
+  const n=next(c,g).ivl;
+  return n<30?n+(n===1?' day':' days'):n<365?Math.round(n/30)+' mo':(n/365).toFixed(1)+' yr';
+};
+const logIt=()=>{const k=dkey();S.log[k]=(S.log[k]||0)+1};
+const streak=()=>{let n=0;const d=new Date();if(!S.log[dkey(d)])d.setDate(d.getDate()-1);while(S.log[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n};
+
+/* views */
+const views=['today','review','quiz','decks','focus'];
+const show=v=>{
+  if(!views.includes(v))v='today';
+  views.forEach(x=>$('#'+x).hidden=x!==v);
+  document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  if(v==='today')renderToday();
+  if(v==='review')startReview();
+  if(v==='quiz')startQuiz();
+  if(v==='decks')renderDecks();
+  if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);
+};
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)});
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+
+const deckPicker=(id)=>`<select class="f" id="${id}" style="width:auto;min-width:200px">${S.decks.map(d=>`<option value="${esc(d.id)}"${d.id===cur?' selected':''}>${esc(d.name)} (${dueOf(d).length} due)</option>`).join('')}</select>`;
+
+function renderToday(){
+  const due=S.decks.reduce((n,d)=>n+dueOf(d).length,0);
+  const total=S.decks.reduce((n,d)=>n+d.cards.length,0);
+  const days=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-13+i);return{d,n:S.log[dkey(d)]||0}});
+  const max=Math.max(10,...days.map(x=>x.n));
+  const tk=dkey();
+  $('#today').innerHTML=`
+  <div class="hero">
+    <div class="card">
+      <p class="mute">Cards due today</p>
+      <p class="big">${due}</p>
+      <p style="margin-top:6px">${due?'Clear them now and they come back right before you would forget.':'All caught up. Add cards or take a quiz.'}</p>
+      <div class="row" style="margin-top:16px">
+        <button class="btn pri" data-go="review"${due?'':' disabled'}>Start review</button>
+        <button class="btn" data-go="quiz">Quiz me</button>
+        <button class="btn" data-go="focus">Focus timer</button>
+      </div>
+      <div class="stats">
+        <div><b>${streak()}</b><span class="small mute">day streak</span></div>
+        <div><b>${S.log[tk]||0}</b><span class="small mute">reviewed today</span></div>
+        <div><b>${S.focus[tk]||0}</b><span class="small mute">focus sessions</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Last 14 days</h3>
+      <div class="bars">${days.map(x=>`<div title="${x.n} cards"><i class="${x.n?'':'z'}" style="height:${x.n/max*100}%"></i><span>${'SMTWTFS'[x.d.getDay()]}</span></div>`).join('')}</div>
+      <p class="small mute" style="margin-top:10px">${total} cards in ${S.decks.length} deck${S.decks.length===1?'':'s'}</p>
+    </div>
+  </div>
+  <h2 style="margin-top:28px">Decks</h2>
+  <div class="grid" style="margin-top:12px">${S.decks.map(d=>{const n=dueOf(d).length,k=known(d);return`
+    <div class="card deck">
+      <div class="row" style="justify-content:space-between"><h3>${esc(d.name)}</h3>${d.sample?'<span class="small mute">Example</span>':''}</div>
+      <p><span class="due">${n} due</span> <span class="mute">· ${d.cards.length} cards</span></p>
+      <div class="meter" title="${k} of ${d.cards.length} well known"><i style="width:${d.cards.length?k/d.cards.length*100:0}%"></i></div>
+      <div class="row"><button class="btn sm pri" data-rev="${esc(d.id)}"${n?'':' disabled'}>Review</button><button class="btn sm" data-qz="${esc(d.id)}">Quiz</button><button class="btn sm" data-ed="${esc(d.id)}">Edit</button></div>
+    </div>`}).join('')}
+    <button class="card btn" style="min-height:150px;border-style:dashed;box-shadow:none;border-radius:18px" id="newDeck">+ New deck</button>
+  </div>`;
+}
+$('#today').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){revDeck=null;show(b.dataset.go)}
+  if(b.dataset.rev){revDeck=b.dataset.rev;show('review')}
+  if(b.dataset.qz){cur=b.dataset.qz;show('quiz')}
+  if(b.dataset.ed){cur=b.dataset.ed;show('decks')}
+  if(b.id==='newDeck')deckDialog();
+});
+
+/* review */
+let revDeck=null,queue=[],qi=0,flipped=false,doneN=0,undoStack=[];
+function startReview(){
+  const ds=revDeck?[deckById(revDeck)].filter(Boolean):S.decks;
+  queue=ds.flatMap(d=>dueOf(d).map(c=>({d:d.id,id:c.id}))).sort(()=>Math.random()-.5);
+  qi=0;doneN=0;flipped=false;undoStack=[];
+  renderCard();
+}
+function renderCard(){
+  const el=$('#review');
+  if(qi>=queue.length){
+    el.innerHTML=`<div class="stage"><div class="card done"><h2>${doneN?'Session done':'Nothing due'}</h2><p class="mute" style="margin-top:8px">${doneN?`You reviewed ${doneN} card${doneN===1?'':'s'}. `:''}${streak()?`Streak: ${streak()} day${streak()===1?'':'s'}.`:''}</p><div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" data-go="today">Back to today</button><button class="btn" data-go="quiz">Quiz me</button></div></div></div>`;
+    return;
+  }
+  const it=queue[qi],d=deckById(it.d),c=d.cards.find(x=>x.id===it.id);
+  el.innerHTML=`<div class="stage">
+    <div class="row" style="justify-content:space-between"><span class="mute">${qi+1} of ${queue.length}</span><span class="row">${undoStack.length?'<button class="link" id="undo">Undo</button>':''}<button class="link" data-go="today">End</button></span></div>
+    <div class="prog"><i style="width:${qi/queue.length*100}%"></i></div>
+    <div class="card flash" id="flash" tabindex="0" role="button" aria-label="Flip card">
+      <span class="tag">${esc(d.name)}</span>
+      <div style="width:100%"><div class="q">${esc(c.q)}</div>${flipped?`<div class="a">${esc(c.a)}</div>`:'<p class="small mute" style="margin-top:22px">Tap or press space to show the answer</p>'}</div>
+    </div>
+    ${flipped?`<div class="rate">${[['Again',1],['Hard',2],['Good',3],['Easy',4]].map(([n,g])=>`<button class="r${g}" data-g="${g}">${n}<small>${label(c,g)} · ${g}</small></button>`).join('')}</div>`:`<button class="btn pri" id="flip">Show answer</button>`}
+  </div>`;
+}
+function grade(g){
+  const it=queue[qi],d=deckById(it.d),i=d.cards.findIndex(x=>x.id===it.id);
+  undoStack.push({it,prev:d.cards[i],qi,doneN,len:queue.length});
+  d.cards[i]=next(d.cards[i],g);
+  if(g===1)queue.push(it);
+  logIt();doneN++;qi++;flipped=false;save();renderCard();
+}
+function undo(){
+  const u=undoStack.pop();if(!u)return;
+  const d=deckById(u.it.d),i=d.cards.findIndex(x=>x.id===u.it.id);
+  d.cards[i]=u.prev;queue.length=u.len;qi=u.qi;doneN=u.doneN;
+  const k=dkey();S.log[k]=Math.max(0,(S.log[k]||1)-1);
+  flipped=true;save();renderCard();
+}
+$('#review').addEventListener('click',e=>{
+  const b=e.target.closest('button,#flash');if(!b)return;
+  if(b.dataset.go)show(b.dataset.go);
+  else if(b.id==='undo')undo();
+  else if(b.dataset.g)grade(+b.dataset.g);
+  else if(b.id==='flip'||b.id==='flash'){if(!flipped){flipped=true;renderCard()}}
+});
+addEventListener('keydown',e=>{
+  if($('#review').hidden||e.target.matches('input,textarea,select')||$('#dlg').open)return;
+  if((e.key===' '||e.key==='Enter')&&!flipped&&qi<queue.length){e.preventDefault();flipped=true;renderCard()}
+  else if(flipped&&'1234'.includes(e.key)&&e.key)grade(+e.key);
+  else if(e.key==='z'&&(e.ctrlKey||e.metaKey))undo();
+});
+
+/* quiz */
+let qz=null;
+function startQuiz(){
+  const d=deckById(cur)||S.decks[0];
+  const el=$('#quiz');
+  if(!d||d.cards.length<4){el.innerHTML=`<div class="stage"><div class="card done"><h2>Quiz</h2><p class="mute" style="margin-top:8px">A quiz needs a deck with at least 4 cards.</p><div class="row" style="justify-content:center;margin-top:16px">${S.decks.length?deckPicker('qzDeck'):''}<button class="btn pri" data-go="decks">Add cards</button></div></div></div>`;return}
+  cur=d.id;
+  const flip=qz?.flip||false;
+  const pool=[...d.cards].sort(()=>Math.random()-.5).slice(0,10);
+  qz={d,flip,items:pool.map(c=>{
+    const ans=flip?c.q:c.a;
+    const wrong=[...new Set(d.cards.filter(x=>x.id!==c.id).map(x=>flip?x.q:x.a))].filter(x=>x!==ans).sort(()=>Math.random()-.5).slice(0,3);
+    return{c,ans,opts:[ans,...wrong].sort(()=>Math.random()-.5),pick:null}}),i:0,score:0};
+  renderQuiz();
+}
+function renderQuiz(){
+  const el=$('#quiz');
+  if(qz.i>=qz.items.length){
+    const pct=Math.round(qz.score/qz.items.length*100);
+    const missed=qz.items.filter(x=>x.pick!==x.ans);
+    el.innerHTML=`<div class="stage"><div class="card done"><p class="mute">${esc(qz.d.name)}</p><p class="big">${qz.score}/${qz.items.length}</p><p style="margin-top:6px">${pct>=90?'Excellent.':pct>=70?'Solid. Review the misses below.':'Keep going: reviewing these daily will lift your score.'}</p>
+    ${missed.length?`<div style="text-align:left;margin-top:18px;display:grid;gap:8px">${missed.map(x=>`<div class="ci" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><p>${esc(qz.flip?x.c.a:x.c.q)}</p><p style="color:var(--green)">${esc(x.ans)}</p></div>`).join('')}</div>`:''}
+    <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" id="again">New quiz</button><button class="btn" data-go="today">Done</button></div></div></div>`;
+    return;
+  }
+  const it=qz.items[qz.i];
+  el.innerHTML=`<div class="stage">
+    <div class="row" style="justify-content:space-between">${deckPicker('qzDeck')}<label class="row small" style="gap:6px"><input type="checkbox" id="qzFlip"${qz.flip?' checked':''} style="width:20px;height:20px"> Answer → question</label></div>
+    <div class="prog"><i style="width:${qz.i/qz.items.length*100}%"></i></div>
+    <div class="card flash" style="min-height:180px;cursor:default"><span class="tag">Question ${qz.i+1} of ${qz.items.length} · score ${qz.score}</span><div class="q">${esc(qz.flip?it.c.a:it.c.q)}</div></div>
+    <div class="opts">${it.opts.map((o,k)=>`<button data-o="${k}" class="${it.pick==null?'':o===it.ans?'ok':o===it.pick?'no':''}"${it.pick==null?'':' disabled'}>${k+1}. ${esc(o)}</button>`).join('')}</div>
+    ${it.pick!=null?'<button class="btn pri" id="qNext">Next</button>':''}
+  </div>`;
+}
+$('#quiz').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go)show(b.dataset.go);
+  else if(b.id==='again')startQuiz();
+  else if(b.id==='qNext'){qz.i++;renderQuiz()}
+  else if(b.dataset.o!=null){const it=qz.items[qz.i];if(it.pick!=null)return;it.pick=it.opts[+b.dataset.o];if(it.pick===it.ans)qz.score++;renderQuiz()}
+});
+$('#quiz').addEventListener('change',e=>{
+  if(e.target.id==='qzDeck'){cur=e.target.value;startQuiz()}
+  if(e.target.id==='qzFlip'){qz.flip=e.target.checked;startQuiz()}
+});
+addEventListener('keydown',e=>{
+  if($('#quiz').hidden||!qz||e.target.matches('input,textarea,select')||$('#dlg').open)return;
+  const it=qz.items[qz.i];if(!it)return;
+  if(it.pick==null&&'1234'.includes(e.key)&&e.key&&it.opts[+e.key-1]!=null){$(`#quiz [data-o="${+e.key-1}"]`).click()}
+  else if(it.pick!=null&&e.key==='Enter'){qz.i++;renderQuiz()}
+});
+
+/* decks / edit */
+let search='';
+function renderDecks(){
+  const d=deckById(cur)||S.decks[0];if(d)cur=d.id;
+  const cards=d?d.cards.filter(c=>!search||(c.q+' '+c.a).toLowerCase().includes(search.toLowerCase())):[];
+  $('#decks').innerHTML=`<div class="ed">
+    <div class="dlist">${S.decks.map(x=>`<button data-d="${esc(x.id)}" aria-current="${x.id===cur}"><span>${esc(x.name)}</span><span class="mute">${x.cards.length}</span></button>`).join('')}
+      <button class="btn" id="nd" style="margin-top:6px">+ New deck</button></div>
+    <div>${d?`
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button></div></div>
+        ${d.sample?'<p class="small mute">Example deck. Edit or delete it any time.</p>':''}
+        <form id="add" class="row" style="margin-top:14px;align-items:end">
+          <label class="l" style="flex:1 1 200px">Front<textarea class="f" id="aq" rows="2" style="min-height:60px" required></textarea></label>
+          <label class="l" style="flex:1 1 200px">Back<textarea class="f" id="aa" rows="2" style="min-height:60px" required></textarea></label>
+          <button class="btn pri">Add card</button>
+        </form>
+        <p class="small mute" style="margin-top:6px">Ctrl+Enter adds the card.</p>
+      </div>
+      <div class="row" style="margin-top:18px;justify-content:space-between"><input class="f" id="srch" type="search" placeholder="Search cards" value="${esc(search)}" style="max-width:320px"><span class="mute small">${cards.length} of ${d.cards.length} cards</span></div>
+      <div class="clist">${cards.map(c=>`<div class="ci"><p>${esc(c.q)}</p><p class="ans">${esc(c.a)}</p><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-e="${esc(c.id)}">Edit</button><button class="btn sm" data-x="${esc(c.id)}" aria-label="Delete card">✕</button></div></div>`).join('')||'<p class="mute card">No cards yet. Add one above.</p>'}</div>`
+    :'<div class="card done"><h2>No decks yet</h2><button class="btn pri" id="nd2" style="margin-top:14px">Create a deck</button></div>'}</div>
+  </div>`;
+}
+let lastDel=null;
+$('#decks').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=deckById(cur);
+  if(b.dataset.d){cur=b.dataset.d;search='';renderDecks()}
+  else if(b.id==='nd'||b.id==='nd2')deckDialog();
+  else if(b.id==='rn')deckDialog(d);
+  else if(b.id==='bulk')bulkDialog(d);
+  else if(b.id==='del')ask(`Delete “${d.name}” and its ${d.cards.length} cards?`,'Delete',()=>{S.decks=S.decks.filter(x=>x!==d);cur=S.decks[0]?.id;save();renderDecks();toast('Deck deleted')});
+  else if(b.dataset.e)cardDialog(d,d.cards.find(c=>c.id===b.dataset.e));
+  else if(b.dataset.x){const i=d.cards.findIndex(c=>c.id===b.dataset.x);lastDel={d,c:d.cards[i],i};d.cards.splice(i,1);save();renderDecks();undoToast()}
+});
+const undoToast=()=>{const t=$('#toast');t.innerHTML='Card deleted <button class="link" style="color:#fff" id="ud">Undo</button>';t.style.pointerEvents='auto';t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>{t.classList.remove('on');t.style.pointerEvents='none'},5000)};
+$('#toast').addEventListener('click',e=>{if(e.target.id==='ud'&&lastDel){lastDel.d.cards.splice(lastDel.i,0,lastDel.c);lastDel=null;save();renderDecks();toast('Restored')}});
+$('#decks').addEventListener('submit',e=>{
+  if(e.target.id!=='add')return;e.preventDefault();
+  const q=$('#aq').value.trim(),a=$('#aa').value.trim();if(!q||!a)return;
+  deckById(cur).cards.push({id:uid(),q,a,due:0,ivl:0,ease:2.5,reps:0,lapses:0});save();renderDecks();$('#aq').focus();
+});
+$('#decks').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&e.target.closest('#add')){e.preventDefault();$('#add').requestSubmit()}});
+$('#decks').addEventListener('input',e=>{if(e.target.id==='srch'){search=e.target.value;const p=e.target.selectionStart;renderDecks();const s=$('#srch');s.focus();s.setSelectionRange(p,p)}});
+
+/* dialogs */
+const dlg=$('#dlg'),dF=$('#dForm');
+let onOk=null;
+const open=(html,fn)=>{dF.innerHTML=html+`<div class="row" style="justify-content:flex-end"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn pri" value="ok">${dF.dataset.ok||'Save'}</button></div>`;onOk=fn;dlg.showModal();dF.querySelector('input,textarea')?.focus()};
+dF.addEventListener('submit',e=>{if(e.submitter?.value==='ok'&&onOk){if(onOk()===false){e.preventDefault();return}}});
+const ask=(msg,ok,fn)=>{dF.dataset.ok=ok;open(`<h2>${esc(msg)}</h2><p class="mute">This can't be undone.</p>`,fn);dF.dataset.ok=''};
+function deckDialog(d){
+  open(`<h2>${d?'Rename deck':'New deck'}</h2><label class="l">Name<input class="f" id="dn" required maxlength="80" value="${esc(d?.name||'')}"></label>`,()=>{
+    const n=$('#dn').value.trim();if(!n)return false;
+    if(d){d.name=n;delete d.sample}else{const nd={id:uid(),name:n,cards:[]};S.decks.push(nd);cur=nd.id}
+    save();show('decks');
+  });
+}
+function cardDialog(d,c){
+  open(`<h2>Edit card</h2><label class="l">Front<textarea class="f" id="eq" required>${esc(c.q)}</textarea></label><label class="l">Back<textarea class="f" id="ea" required>${esc(c.a)}</textarea></label><label class="row small"><input type="checkbox" id="er" style="width:20px;height:20px"> Reset progress on this card</label>`,()=>{
+    const q=$('#eq').value.trim(),a=$('#ea').value.trim();if(!q||!a)return false;
+    c.q=q;c.a=a;if($('#er').checked)Object.assign(c,{due:0,ivl:0,ease:2.5,reps:0,lapses:0});save();renderDecks();
+  });
+}
+function bulkDialog(d){
+  dF.dataset.ok='Add cards';
+  open(`<h2>Paste many cards</h2><p class="small mute">One card per line. Separate front and back with a tab, " - ", " = " or ";". Copying two columns from a spreadsheet works.</p><textarea class="f" id="bk" style="min-height:200px" placeholder="photosynthesis - how plants turn light into sugar&#10;osmosis - water moving across a membrane"></textarea>`,()=>{
+    const rows=$('#bk').value.split('\n').map(l=>l.split(/\t| = | - |;/)).filter(p=>p.length>=2&&p[0].trim()&&p.slice(1).join(' - ').trim());
+    rows.forEach(p=>d.cards.push({id:uid(),q:p[0].trim(),a:p.slice(1).join(' - ').trim(),due:0,ivl:0,ease:2.5,reps:0,lapses:0}));
+    save();renderDecks();toast(`Added ${rows.length} card${rows.length===1?'':'s'}`);
+  });
+  dF.dataset.ok='';
+}
+
+/* focus timer */
+let tMin=25,tLeft=25*60,tEnd=0,tInt=null;
+const tDraw=()=>{
+  const s=Math.max(0,Math.ceil(tLeft));
+  $('#tTime').textContent=pad(Math.floor(s/60))+':'+pad(s%60);
+  $('#dial').style.setProperty('--p',(1-tLeft/(tMin*60))*100);
+  $('#tLbl').textContent=tMin>=25?'Focus':'Break';
+  $('#tGo').textContent=tInt?'Pause':tLeft<tMin*60?'Resume':'Start';
+  const n=S.focus[dkey()]||0;$('#tDone').textContent=`${n} focus session${n===1?'':'s'} today`;
+  document.querySelectorAll('#tModes button').forEach(b=>b.classList.toggle('pri',+b.dataset.m===tMin));
+  document.title=tInt?$('#tTime').textContent+' · Study':'Study';
+};
+const tStop=()=>{clearInterval(tInt);tInt=null};
+const beep=()=>{try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+1.2);o.start();o.stop(a.currentTime+1.2)}catch(e){}};
+const tick=()=>{tLeft=(tEnd-now())/1000;if(tLeft<=0){tStop();tLeft=0;beep();if(tMin>=25){const k=dkey();S.focus[k]=(S.focus[k]||0)+1;save();toast('Session done. Take a break.')}else toast('Break over.')}tDraw()};
+$('#tGo').addEventListener('click',()=>{if(tInt){tStop();tDraw();return}if(tLeft<=0)tLeft=tMin*60;tEnd=now()+tLeft*1000;tInt=setInterval(tick,250);tDraw()});
+$('#tReset').addEventListener('click',()=>{tStop();tLeft=tMin*60;tDraw()});
+$('#tModes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tStop();tMin=+b.dataset.m;tLeft=tMin*60;tDraw()});
+
+/* shared buttons */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b&&!b.closest('#today,#review,#quiz'))show(b.dataset.go)});
+
+/* backup */
+$('#exp').addEventListener('click',()=>{
+  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`study-backup-${dkey()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+$('#imp').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.decks))throw 0;
+    ask(`Replace everything with this backup (${d.decks.length} decks)?`,'Replace',()=>{S={decks:d.decks,log:d.log||{},focus:d.focus||{}};cur=S.decks[0]?.id;save();show('today');toast('Backup restored')});
+  }catch(err){toast('That file is not a Study backup')}
+  e.target.value='';
+});
+
+tDraw();
+show(location.hash.slice(1)||'today');
+}
+</script>
+</body>
+</html>
