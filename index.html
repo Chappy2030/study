@@ -713,7 +713,7 @@ function renderDecks(){
       <button class="btn" id="nd" style="margin-top:6px">+ New deck</button></div>
     <div>${d?`
       <div class="card">
-        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button>${admin?.active&&!viewing?(shared.some(s=>s.id===d.id)?'<button class="btn sm pri" id="shr">Update shared copy</button><button class="btn sm" id="unshr">Unshare</button>':'<button class="btn sm pri" id="shr">Share with everyone</button>'):''}</div></div>
+        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="photo">Add from photo</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button>${admin?.active&&!viewing?(shared.some(s=>s.id===d.id)?'<button class="btn sm pri" id="shr">Update shared copy</button><button class="btn sm" id="unshr">Unshare</button>':'<button class="btn sm pri" id="shr">Share with everyone</button>'):''}</div></div>
         ${d.sample?'<p class="small mute">Example deck. Edit or delete it any time.</p>':''}
         <form id="add" class="row" style="margin-top:14px;align-items:end">
           <label class="l" style="flex:1 1 200px">Front<textarea class="f" id="aq" rows="2" style="min-height:60px" required></textarea></label>
@@ -735,6 +735,7 @@ $('#decks').addEventListener('click',e=>{
   else if(b.id==='nd'||b.id==='nd2')deckDialog();
   else if(b.id==='rn')deckDialog(d);
   else if(b.id==='bulk')bulkDialog(d);
+  else if(b.id==='photo')photoIn.click();
   else if(b.id==='shr')shareDeck(d);
   else if(b.id==='unshr')ask(`Stop sharing “${d.name}”? People who already added it keep their copy.`,'Unshare',()=>unshareDeck(d.id));
   else if(b.id==='del')ask(`Delete “${d.name}” and its ${d.cards.length} cards?`,'Delete',()=>{S.decks=S.decks.filter(x=>x!==d);cur=S.decks[0]?.id;save();renderDecks();toast('Deck deleted')});
@@ -770,15 +771,44 @@ function cardDialog(d,c){
     c.q=q;c.a=a;if($('#er').checked)Object.assign(c,{due:0,ivl:0,ease:2.5,reps:0,lapses:0});save();renderDecks();
   });
 }
-function bulkDialog(d){
+function bulkDialog(d,pre){
   dF.dataset.ok='Add cards';
-  open(`<h2>Paste many cards</h2><p class="small mute">One card per line. Separate front and back with a tab, " - ", " = " or ";". Copying two columns from a spreadsheet works.</p><textarea class="f" id="bk" style="min-height:200px" placeholder="photosynthesis - how plants turn light into sugar&#10;osmosis - water moving across a membrane"></textarea>`,()=>{
+  open(`<h2>${pre!=null?'Check the cards from your photo':'Paste many cards'}</h2><p class="small mute">${pre!=null?'Fix anything the photo got wrong and delete lines you don\'t want. ':''}One card per line. Separate front and back with a tab, " - ", " = " or ";".${pre!=null?'':' Copying two columns from a spreadsheet works.'}</p><textarea class="f" id="bk" style="min-height:${pre!=null?280:200}px" placeholder="photosynthesis - how plants turn light into sugar&#10;osmosis - water moving across a membrane">${esc(pre||'')}</textarea>`,()=>{
     const rows=$('#bk').value.split('\n').map(l=>l.split(/\t| = | - |;/)).filter(p=>p.length>=2&&p[0].trim()&&p.slice(1).join(' - ').trim());
     rows.forEach(p=>d.cards.push({id:uid(),q:p[0].trim(),a:p.slice(1).join(' - ').trim(),due:0,ivl:0,ease:2.5,reps:0,lapses:0}));
     save();renderDecks();toast(`Added ${rows.length} card${rows.length===1?'':'s'}`);
   });
   dF.dataset.ok='';
 }
+/* add from photo: Tesseract reads the picture in this browser (nothing is uploaded), then the
+   text goes into the paste box to check. Two columns on one line become "front - back". */
+let tessP=null;
+const loadTess=()=>tessP||=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=()=>window.Tesseract?ok(window.Tesseract):no();s.onerror=()=>{tessP=null;no()};document.head.append(s)});
+function photoLines(data){
+  return (data.lines||[]).map(l=>{const ws=(l.words||[]).filter(w=>w.text.trim()&&w.confidence>20);if(!ws.length)return'';
+    if(ws.length<2)return ws[0].text;
+    const gaps=ws.slice(1).map((w,i)=>w.bbox.x0-ws[i].bbox.x1),ch=ws.reduce((n,w)=>n+(w.bbox.x1-w.bbox.x0)/Math.max(w.text.length,1),0)/ws.length;
+    const big=Math.max(...gaps),at=gaps.indexOf(big),rest=gaps.filter((_,i)=>i!==at),usual=rest.length?rest.sort((a,b)=>a-b)[rest.length>>1]:ch;
+    const txt=a=>a.map(w=>w.text).join(' ');
+    return big>Math.max(ch*2.5,usual*2.5)?`${txt(ws.slice(0,at+1))} - ${txt(ws.slice(at+1))}`:txt(ws);
+  }).map(s=>s.replace(/\s+/g,' ').replace(/^[•·*\-–—\d.)\s]+(?=\p{L})/u,'').trim()).filter(s=>s.length>1).join('\n');
+}
+async function photoCards(d,file){
+  dF.dataset.ok='Cancel';open(`<h2>Reading your photo…</h2><p class="mute" id="ocrMsg" style="margin-top:6px">Getting the reader ready. The first time takes a few seconds.</p><div class="prog" style="margin-top:14px"><i id="ocrBar" style="width:3%"></i></div>`,()=>{ocrCancel=true});dF.dataset.ok='';
+  dF.querySelector('.btn:not(.pri)').hidden=true;
+  let ocrCancel=false;dlg.addEventListener('close',()=>{ocrCancel=true},{once:true});
+  try{
+    const T=await loadTess();
+    const r=await T.recognize(file,'spa+eng',{logger:m=>{const bar=$('#ocrBar'),msg=$('#ocrMsg');if(!bar)return;
+      if(m.status==='recognizing text'){bar.style.width=Math.round(10+m.progress*90)+'%';msg.textContent='Reading the words…'}else if(/loading/.test(m.status)){bar.style.width=Math.round(3+m.progress*7)+'%';msg.textContent='Getting the reader ready…'}}});
+    if(ocrCancel)return;
+    const text=photoLines(r.data);dlg.close();
+    if(!text){toast("Couldn't find any words in that photo. Try a closer, brighter picture.");return}
+    bulkDialog(d,text);
+  }catch(e){if(dlg.open)dlg.close();toast("Couldn't read the photo. Check your internet connection and try again.")}
+}
+const photoIn=document.createElement('input');photoIn.type='file';photoIn.accept='image/*';photoIn.hidden=true;document.body.append(photoIn);
+photoIn.addEventListener('change',()=>{const f=photoIn.files[0];photoIn.value='';const d=deckById(cur);if(f&&d)photoCards(d,f)});
 
 /* finals */
 const examAt=x=>{const[y,m,d]=x.date.split('-').map(Number);const[h,mi]=(x.time||'09:00').split(':').map(Number);return new Date(y,m-1,d,h,mi)};
