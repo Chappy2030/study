@@ -96,7 +96,13 @@ dialog form{display:grid;gap:14px;padding:24px}
 .fill select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.glow::before,.btn,.sync,.step,.rules,.tag,.fin{display:none!important}body{background:#fff}.tile{box-shadow:none;break-inside:avoid}}
+#sheet{display:none}
+@media print{body>*:not(#sheet){display:none!important}body{background:#fff}
+  #sheet{display:block;font:16px/1.5 "Hanken Grotesk",sans-serif;color:#000;padding:0 4px}
+  #sheet h1{font-size:22px;margin:0 0 2px}#sheet .who{margin:0 0 14px;color:#444}
+  #sheet ol{margin:0;padding-left:26px}#sheet>ol>li{margin:0 0 12px;break-inside:avoid;font-weight:600}
+  #sheet ol ol{list-style:decimal;font-weight:400;margin-top:4px}#sheet ol ol li{margin:2px 0}
+  #sheet .gap{display:inline-block;width:80%;border-bottom:1px solid #999;height:1em}}
 </style>
 </head>
 <body>
@@ -120,6 +126,7 @@ footer{padding-bottom:40px}
     <div class="card"><b>Practice first</b><p class="mute">Don't use the worksheet's examples. A grammar mistake means practicing and trying again later.</p></div>
   </div>
 </div></main>
+<section id="sheet" aria-hidden="true"></section>
 <footer class="band"><div class="wrap"><p class="small mute">Part of <a href="../" style="color:inherit">Study Thing</a>.</p></div></footer>
 
 <dialog id="write" aria-labelledby="wTitle">
@@ -271,7 +278,17 @@ boardEl.addEventListener('click',e=>{const b=e.target.closest('.tile');if(!b)ret
   if(B.out.includes(n))B.out=B.out.filter(x=>x!==n);else if(B.out.length<3)B.out.push(n);else return openWrite(n);
   changed()});
 $('#reset').addEventListener('click',()=>{B.out=[];changed()});
-$('#print').addEventListener('click',()=>{try{print()}catch(e){}});
+/* print: just the boxes you're doing, each with your sentences numbered under it */
+function buildSheet(){const keep=TILES.map((_,n)=>n).filter(n=>!B.out.includes(n));
+  const items=keep.map(n=>{let lines=(B.ans[n]||'').split('\n').filter(x=>x.trim());
+    if(!lines.length&&FILL[n]){const pk=B.fill[n]||[]; // half-done: show what's picked, ______ for the rest
+      lines=Array.from({length:linesOf(n)},(_,l)=>{const p=pk[l]||[];if(!p.some(Boolean))return'';
+        return lineText(n,blanks(n,l).map((b,i)=>p[i]||(shown(b,p)?'______':'')),l)})}
+    const want=FILL[n]?linesOf(n):4;while(lines.length<want)lines.push('');
+    return `<li>${esc(TILES[n][2])}<ol>${lines.map(x=>`<li>${x.trim()?esc(x):'<span class="gap"></span>'}</li>`).join('')}</ol></li>`});
+  $('#sheet').innerHTML=`<h1>Spanish 1 choice board</h1><p class="who">Name: ____________________</p><ol>${items.join('')}</ol>`}
+addEventListener('beforeprint',buildSheet);
+$('#print').addEventListener('click',()=>{buildSheet();try{print()}catch(e){}});
 $('#finSave').addEventListener('click',async()=>{const m=$('#finMsg');B.saved=Date.now();B.t=Date.now();keepLocal();
   if(uid){m.textContent='Saving…';clearTimeout(t);await pushNow()}
   m.textContent='Saved ✓ Opening your flashcards…';setTimeout(()=>location.href='../#board',500)});
