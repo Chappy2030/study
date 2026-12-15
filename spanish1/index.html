@@ -66,18 +66,6 @@ p{margin:0}
 .tile.done .tag{background:#e3f6ee;color:#0b7a50}
 
 .fin{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px}
-.fc{margin-top:28px;display:grid;gap:14px;justify-items:center}
-.fc .head{text-align:center}
-.fcard{width:min(680px,100%);min-height:300px;display:grid;grid-template-rows:auto 1fr auto;gap:14px;padding:22px 24px;border-radius:22px}
-.fcard .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.fcard h3{font:600 22px/1.15 var(--serif);margin:0}
-.fcard .say{align-self:center;text-align:center;font:600 clamp(24px,4vw,34px)/1.25 var(--serif)}
-.fcard .en{display:block;font:400 17px/1.4 "Hanken Grotesk",sans-serif;color:var(--mute);margin-top:10px}
-.picks{display:flex;justify-content:center;gap:10px}
-.picks button{width:56px;height:56px;border-radius:16px;border:1px solid var(--line);background:var(--card);font:600 20px "Hanken Grotesk",sans-serif;cursor:pointer;box-shadow:0 1px 2px #0b13240d}
-.picks button:hover{border-color:#cdd8f5}
-.picks button[aria-pressed=true]{background:var(--nav);border-color:var(--nav);color:#fff}
-.fcnav{display:flex;justify-content:space-between;align-items:center;gap:10px;width:min(680px,100%)}
 .rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:22px}
 @media(max-width:820px){.rules{grid-template-columns:minmax(0,1fr)}}
 .rules .card{padding:16px 18px}
@@ -107,7 +95,7 @@ dialog form{display:grid;gap:14px;padding:24px}
 .fill select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{.glow::before,.btn,.sync,.step,.rules,.tag,.fc,.fin{display:none!important}body{background:#fff}.tile{box-shadow:none;break-inside:avoid}}
+@media print{.glow::before,.btn,.sync,.step,.rules,.tag,.fin{display:none!important}body{background:#fff}.tile{box-shadow:none;break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -125,13 +113,6 @@ footer{padding-bottom:40px}
   </div>
   <div class="board" id="board"></div>
   <div class="fin" id="fin" hidden><span class="sync" id="finMsg" aria-live="polite"></span><button class="btn" id="finReset" type="button">Reset</button><button class="btn pri" id="finSave" type="button">Save</button></div>
-  <section class="fc" id="fc" hidden aria-labelledby="fcT">
-    <div class="head"><h2 id="fcT">Your flashcards</h2><p class="mute" style="margin-top:4px">Pick a sentence with 1–4 and say it out loud. Keys 1–4 and ← → work too.</p></div>
-    <div class="card fcard"><div class="top"><h3 id="fcBox"></h3><span class="tag" id="fcNum"></span></div>
-      <p class="say" id="fcSay" aria-live="polite"></p>
-      <div class="picks" id="fcPicks" role="group" aria-label="Pick a sentence"></div></div>
-    <div class="fcnav"><button class="btn sm" id="fcPrev" type="button">← Last box</button><button class="btn sm" id="fcHear" type="button">Hear it</button><button class="btn sm" id="fcNext" type="button">Next box →</button></div>
-  </section>
   <div class="rules">
     <div class="card"><b>Start at 30 points</b><p class="mute">Each box you have to redo takes 2 points off.</p></div>
     <div class="card"><b>One box at a time</b><p class="mute">Tell Mrs. Widmer which box you're doing and hand her your paper.</p></div>
@@ -249,34 +230,16 @@ function draw(){
   $('#dots').innerHTML=full?Array.from({length:6},(_,i)=>`<i class="${i<done?'on':''}"></i>`).join(''):Array.from({length:3},(_,i)=>`<i class="${i<B.out.length?'on':''}"></i>`).join('');
   $('#reset').hidden=!B.out.length;
   const fin=$('#fin'),was=!fin.hidden;fin.hidden=!(full&&done>=6);if(!was)$('#finMsg').textContent='';
-  fcList=full&&done>=6&&B.saved?kept:[];$('#fc').hidden=!fcList.length;if(fcList.length)drawCard();
 }
-/* flashcards: one per box, buttons 1-4 pick which sentence to show */
-let fcList=[],fcI=0,fcL=0;
-const linesFor=n=>String(B.ans[n]||'').split('\n').map(s=>s.trim()).filter(Boolean);
-function drawCard(){
-  fcI=Math.min(fcI,fcList.length-1);const n=fcList[fcI],ls=linesFor(n);fcL=Math.min(fcL,Math.max(ls.length-1,0));
-  const[es,en]=(ls[fcL]||'').split(/\s+=\s+/);
-  $('#fcBox').textContent=TILES[n][0];$('#fcNum').textContent=`Box ${fcI+1} of ${fcList.length}`;
-  $('#fcSay').innerHTML=esc(es||'')+(en?`<span class="en">= ${esc(en)}</span>`:'');
-  $('#fcPicks').innerHTML=ls.map((_,i)=>`<button type="button" data-l="${i}" aria-pressed="${i===fcL}" aria-label="Sentence ${i+1}">${i+1}</button>`).join('');
-}
-const fcGo=d=>{fcI=(fcI+d+fcList.length)%fcList.length;fcL=0;drawCard()};
 function changed(){B.t=Date.now();keepLocal();draw();cloudSoon()}
 boardEl.addEventListener('click',e=>{const b=e.target.closest('.tile');if(!b)return;const n=+b.dataset.n;
   if(B.out.includes(n))B.out=B.out.filter(x=>x!==n);else if(B.out.length<3)B.out.push(n);else return openWrite(n);
   changed()});
 $('#reset').addEventListener('click',()=>{B.out=[];changed()});
 $('#print').addEventListener('click',()=>{try{print()}catch(e){}});
-$('#fcPicks').addEventListener('click',e=>{const b=e.target.closest('button');if(b){fcL=+b.dataset.l;drawCard()}});
-$('#fcPrev').addEventListener('click',()=>fcGo(-1));
-$('#fcNext').addEventListener('click',()=>fcGo(1));
-$('#fcHear').addEventListener('click',()=>{if(!window.speechSynthesis)return;const t=$('#fcSay').firstChild?.textContent||'';speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='es-MX';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('es'));if(v)u.voice=v;speechSynthesis.speak(u)});
-addEventListener('keydown',e=>{if($('#fc').hidden||dlg.open||e.target.matches?.('textarea,select,input'))return;
-  const k=+e.key;if(k>=1&&k<=linesFor(fcList[fcI]).length){fcL=k-1;drawCard()}else if(e.key==='ArrowRight')fcGo(1);else if(e.key==='ArrowLeft')fcGo(-1)});
-$('#finSave').addEventListener('click',async()=>{const m=$('#finMsg');const first=!B.saved;B.saved=Date.now();B.t=Date.now();keepLocal();draw();if(first){fcI=0;fcL=0;drawCard();$('#fc').scrollIntoView({behavior:'smooth',block:'start'})}
-  if(uid){m.textContent='Saving…';clearTimeout(t);await pushNow();m.textContent=/account/.test($('#sync').textContent)&&!/failed/.test($('#sync').textContent)?'Saved to your account ✓':'Saved on this device ✓'}
-  else m.textContent='Saved on this device ✓'});
+$('#finSave').addEventListener('click',async()=>{const m=$('#finMsg');B.saved=Date.now();B.t=Date.now();keepLocal();
+  if(uid){m.textContent='Saving…';clearTimeout(t);await pushNow()}
+  m.textContent='Saved ✓ Opening your flashcards…';setTimeout(()=>location.href='../#board',500)});
 $('#finReset').addEventListener('click',()=>{if(!confirm('Reset the whole board? This clears your 3 removed boxes and every sentence you wrote.'))return;
   B.out=[];B.ans={};B.fill={};B.saved=0;changed();scrollTo({top:0,behavior:'smooth'})});
 

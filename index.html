@@ -77,6 +77,16 @@ main section[hidden]{display:none}
 .opts button.ok{border-color:var(--green);background:#e8f7f0}
 .opts button.no{border-color:var(--red);background:#fdecf1}
 .done{text-align:center;padding:40px 20px}
+/* spanish 1 board flashcards */
+.fcard{min-height:320px;display:grid;grid-template-rows:auto 1fr auto;gap:14px;padding:22px 24px;border-radius:22px}
+.fcard .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.fcard .say{align-self:center;text-align:center;font:600 clamp(24px,4vw,34px)/1.25 var(--serif)}
+.fcard .en{display:block;font:400 17px/1.4 "Hanken Grotesk",sans-serif;color:var(--mute);margin-top:10px}
+.picks{display:flex;justify-content:center;gap:10px}
+.picks button{width:56px;height:56px;border-radius:16px;border:1px solid var(--line);background:var(--card);font:600 20px "Hanken Grotesk",sans-serif;cursor:pointer;box-shadow:0 1px 2px #0b13240d}
+.picks button:hover{border-color:#cdd8f5}
+.picks button[aria-pressed=true]{background:var(--nav);border-color:var(--nav);color:#fff}
+.dlist.boxes{display:flex;flex-wrap:wrap;gap:6px}
 /* speak */
 .mic{width:96px;height:96px;border-radius:50%;border:0;background:linear-gradient(180deg,#3d78ff,var(--blue));color:#fff;display:grid;place-items:center;margin:0 auto;cursor:pointer;box-shadow:0 10px 26px #1f5eff4d}
 .mic svg{width:38px;height:38px}
@@ -176,6 +186,7 @@ footer{padding-bottom:40px}
   <section id="review" hidden></section>
   <section id="quiz" hidden></section>
   <section id="speak" hidden></section>
+  <section id="board" hidden></section>
   <section id="decks" hidden></section>
   <section id="finals" hidden></section>
   <section id="admin" hidden></section>
@@ -287,7 +298,7 @@ const logIt=()=>{const k=dkey();S.log[k]=(S.log[k]||0)+1};
 const streak=()=>{let n=0;const d=new Date();if(!S.log[dkey(d)])d.setDate(d.getDate()-1);while(S.log[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n};
 
 /* views */
-const views=['today','review','quiz','speak','decks','finals','focus','admin'];
+const views=['today','review','quiz','speak','board','decks','finals','focus','admin'];
 const show=v=>{
   if(!views.includes(v)||(v==='admin'&&!admin?.active))v='today';
   if(v!=='speak')try{spStop()}catch(e){}
@@ -297,6 +308,7 @@ const show=v=>{
   if(v==='review')startReview();
   if(v==='quiz')startQuiz();
   if(v==='speak')startSpeak();
+  if(v==='board'){bcI=0;bcL=0;renderBoard()}
   if(v==='decks')renderDecks();
   if(v==='finals')renderFinals();
   if(v==='admin')renderAdmin();
@@ -337,6 +349,7 @@ function renderToday(){
       <p class="small mute" style="margin-top:10px">${total} cards in ${S.decks.length} deck${S.decks.length===1?'':'s'}</p>
     </div>
   </div>
+  ${boardCards().length?`<div class="card row" style="justify-content:space-between;margin-top:20px"><div><h3>Spanish 1 flashcards</h3><p class="small mute">Your 6 choice board boxes. Pick a sentence with 1–4 and say it out loud.</p></div><span class="row"><a class="btn sm" href="spanish1/">Edit board</a><button class="btn sm pri" data-go="board">Practice</button></span></div>`:''}
   <h2 style="margin-top:28px">Decks</h2>
   <div class="grid" style="margin-top:12px">${S.decks.map(d=>{const n=dueOf(d).length,k=known(d);return`
     <div class="card deck">
@@ -472,6 +485,41 @@ addEventListener('keydown',e=>{
   if(it.pick==null&&'1234'.includes(e.key)&&e.key&&it.opts[+e.key-1]!=null){$(`#quiz [data-o="${+e.key-1}"]`).click()}
   else if(it.pick!=null&&e.key==='Enter'){qz.i++;renderQuiz()}
 });
+
+/* Spanish 1 board flashcards: one card per box, buttons 1-4 pick the sentence (no flipping).
+   The board page saves to localStorage study.board.spanish1 and, signed in, to data.boards.spanish1; use the newest. */
+const BOX_NAMES=['La familia','Mis amigos','¿Cómo soy yo?','Posesivos','¿A qué hora?','Mañana y tarde','Difícil y fácil','Verbos de la escuela','Oraciones'];
+const boardNow=()=>{const c=[S.boards?.spanish1];for(const k of['study.board.spanish1','study.acct'])try{const o=JSON.parse(localStorage.getItem(k));c.push(k==='study.acct'?(cloud?o?.boards?.spanish1:null):o)}catch(e){}
+  return c.filter(b=>b&&typeof b==='object').sort((a,b)=>(+b.t||0)-(+a.t||0))[0]||null};
+const boardCards=()=>{const b=boardNow();if(!b?.saved||!Array.isArray(b.out)||b.out.length!==3)return[];
+  const L=[...Array(9).keys()].filter(n=>!b.out.includes(n)).map(n=>({n,name:BOX_NAMES[n],lines:String(b.ans?.[n]||'').split('\n').map(s=>s.trim()).filter(Boolean)}));
+  return L.every(x=>x.lines.length)?L:[]};
+let bcI=0,bcL=0;
+function renderBoard(){
+  const el=$('#board'),L=boardCards();
+  if(!L.length){el.innerHTML=`<div class="stage"><div class="card done"><h2>Spanish 1 flashcards</h2><p class="mute" style="margin-top:8px">Finish all 6 boxes on your choice board and press Save. Your flashcards show up here.</p><div class="row" style="justify-content:center;margin-top:16px"><a class="btn pri" href="spanish1/">Open the board</a></div></div></div>`;return}
+  bcI=Math.min(bcI,L.length-1);const x=L[bcI];bcL=Math.min(bcL,x.lines.length-1);
+  const[es,en]=x.lines[bcL].split(/\s+=\s+/);
+  el.innerHTML=`<div class="stage">
+    <div class="row" style="justify-content:space-between"><h2>Spanish 1 flashcards</h2><a class="link" href="spanish1/">Edit board</a></div>
+    <div class="row boxes" role="group" aria-label="Boxes">${L.map((y,i)=>`<button class="btn sm${i===bcI?' pri':''}" data-bx="${i}">${esc(y.name)}</button>`).join('')}</div>
+    <div class="card fcard"><div class="top"><h3>${esc(x.name)}</h3><span class="small mute">Box ${bcI+1} of ${L.length}</span></div>
+      <p class="say" aria-live="polite">${esc(es)}${en?`<span class="en">= ${esc(en)}</span>`:''}</p>
+      <div class="picks" role="group" aria-label="Pick a sentence">${x.lines.map((_,i)=>`<button data-bl="${i}" aria-pressed="${i===bcL}" aria-label="Sentence ${i+1}">${i+1}</button>`).join('')}</div></div>
+    <div class="row" style="justify-content:space-between"><button class="btn sm" id="bcPrev">← Last box</button><button class="btn sm" id="bcHear">Hear it</button><button class="btn sm" id="bcNext">Next box →</button></div>
+    <p class="small mute" style="text-align:center">Keys 1–4 pick a sentence, ← → change boxes.</p>
+  </div>`;
+}
+const bcGo=d=>{const n=boardCards().length;if(!n)return;bcI=(bcI+d+n)%n;bcL=0;renderBoard()};
+$('#board').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.bl!=null){bcL=+b.dataset.bl;renderBoard()}
+  else if(b.dataset.bx!=null){bcI=+b.dataset.bx;bcL=0;renderBoard()}
+  else if(b.id==='bcPrev')bcGo(-1);else if(b.id==='bcNext')bcGo(1);
+  else if(b.id==='bcHear'){const x=boardCards()[bcI];if(!x||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x.lines[bcL].split(/\s+=\s+/)[0]);u.lang='es-MX';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('es'));if(v)u.voice=v;speechSynthesis.speak(u)}
+});
+addEventListener('keydown',e=>{if($('#board').hidden||e.target.matches?.('input,textarea,select')||$('#dlg').open)return;
+  const x=boardCards()[bcI];if(!x)return;const k=+e.key;
+  if(k>=1&&k<=x.lines.length){bcL=k-1;renderBoard()}else if(e.key==='ArrowRight')bcGo(1);else if(e.key==='ArrowLeft')bcGo(-1)});
 
 /* speak: say the card out loud, scored with the browser's speech recognition */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
