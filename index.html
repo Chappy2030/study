@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Study</title>
+<title>Study Thing</title>
 <meta name="claude:search" content="A flashcard study app with decks, spaced-repetition review, multiple-choice quizzes, a focus timer and a daily streak. Flip a card, rate how well you knew it, and it comes back when you are about to forget it. Bright white cards on a soft blue glow with a serif title. Also known as a flashcards app, revision tool or Anki-style trainer.">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.svg?v=2" type="image/svg+xml"><link rel="apple-touch-icon" href="favicon.svg?v=2">
 <style>
 @font-face{font-family:"Hanken Grotesk";font-style:normal;font-weight:300 700;font-display:swap;src:url(fonts/hanken-grotesk-latin.woff2) format("woff2")}
 :root{color-scheme:light;--bg:#f6f8fc;--card:#fff;--ink:#0b1324;--mute:#5f6b80;--line:#e4e8f0;--panel:#f1f4f9;--blue:#1f5eff;--cyan:#38bdf8;--nav:#0b1a3a;--red:#f43f6e;--green:#10a36b;--amber:#f59e0b;--sh:0 1px 2px #0b13240d,0 10px 30px #0b132412;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
@@ -87,6 +87,18 @@ main section[hidden]{display:none}
 .picks button:hover{border-color:#cdd8f5}
 .picks button[aria-pressed=true]{background:var(--nav);border-color:var(--nav);color:#fff}
 .dlist.boxes{display:flex;flex-wrap:wrap;gap:6px}
+/* match */
+.mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:600px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.mt{min-height:104px;padding:10px;border-radius:16px;border:1px solid var(--line);background:var(--card);box-shadow:0 1px 2px #0b13240d,0 6px 16px #0b13240a;font-size:16px;font-weight:600;line-height:1.3;cursor:pointer;display:grid;place-items:center;text-align:center;overflow-wrap:anywhere;transition:transform .12s,border-color .12s,background .12s,opacity .3s}
+.mt:hover{border-color:#cdd8f5;transform:translateY(-1px)}
+.mt[aria-pressed=true]{border-color:var(--blue);background:#eef3ff;box-shadow:0 0 0 3px #1f5eff26}
+.mt.no{border-color:var(--red);background:#fdecf1;animation:shake .35s}
+.mt.ok{border-color:#bfe8d5;background:#e8f7f0;color:#0b7a50;opacity:0;pointer-events:none;transform:scale(.94)}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.mstat{display:flex;gap:18px;align-items:baseline}
+.mstat b{font:600 26px/1 var(--serif)}
+@media(prefers-reduced-motion:reduce){.mt{transition:none}.mt.no{animation:none}}
 /* speak */
 .slist{display:grid;gap:10px}
 .sl{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left}
@@ -179,12 +191,13 @@ footer{padding-bottom:40px}
 </head>
 <body>
 <header class="band glow"><div class="wrap">
-  <h1>Study</h1>
+  <h1>Study Thing</h1>
   <nav aria-label="Sections">
     <button data-v="today">Today</button>
     <button data-v="review">Review</button>
     <button data-v="quiz">Quiz</button>
     <button data-v="speak">Speak</button>
+    <button data-v="match">Match</button>
     <button data-v="decks">Decks</button>
     <button data-v="finals">Finals</button>
     <button data-v="focus">Focus</button>
@@ -200,6 +213,7 @@ footer{padding-bottom:40px}
   <section id="review" hidden></section>
   <section id="quiz" hidden></section>
   <section id="speak" hidden></section>
+  <section id="match" hidden></section>
   <section id="board" hidden></section>
   <section id="decks" hidden></section>
   <section id="finals" hidden></section>
@@ -312,16 +326,18 @@ const logIt=()=>{const k=dkey();S.log[k]=(S.log[k]||0)+1};
 const streak=()=>{let n=0;const d=new Date();if(!S.log[dkey(d)])d.setDate(d.getDate()-1);while(S.log[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n};
 
 /* views */
-const views=['today','review','quiz','speak','board','decks','finals','focus','admin'];
+const views=['today','review','quiz','speak','match','board','decks','finals','focus','admin'];
 const show=v=>{
   if(!views.includes(v)||(v==='admin'&&!admin?.active))v='today';
   if(v!=='speak')try{spStop()}catch(e){}
+  if(v!=='match')try{clearInterval(mTick)}catch(e){}
   views.forEach(x=>$('#'+x).hidden=x!==v);
   document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(v==='today')renderToday();
   if(v==='review')startReview();
   if(v==='quiz')startQuiz();
   if(v==='speak')startSpeak();
+  if(v==='match')startMatch();
   if(v==='board'){bcI=0;bcL=0;renderBoard()}
   if(v==='decks')renderDecks();
   if(v==='finals')renderFinals();
@@ -349,6 +365,7 @@ function renderToday(){
         <button class="btn pri" data-go="review"${due?'':' disabled'}>Start review</button>
         <button class="btn" data-go="quiz">Quiz me</button>
         <button class="btn" data-go="speak">Speak</button>
+        <button class="btn" data-go="match">Match</button>
         <button class="btn" data-go="focus">Focus timer</button>
       </div>
       <div class="stats">
@@ -624,7 +641,7 @@ function renderSpeak(){
     ${isB?'<span class="small mute">Spanish · your board sentences</span>':`<label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>
     <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}</span></div>`;
   const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
-  if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study in Chrome, Edge or Safari to practice out loud.");return}
+  if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study Thing in Chrome, Edge or Safari to practice out loud.");return}
   if(!isSecureContext){el.innerHTML=msg("The microphone only works on a secure page. Use <b>https://study.chappy.fish</b> once it's ready.");return}
   if(!sp.groups.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
   if(sp.g>=sp.groups.length){
@@ -708,6 +725,48 @@ $('#speak').addEventListener('change',e=>{
   if(e.target.id==='spLang'){spStop();spPref.lang=e.target.value;spSave();startSpeak()}
   if(e.target.id==='spSide'){spStop();if(sp.d)spPref.sides[sp.d.id]=e.target.value;spSave();startSpeak()}
 });
+
+/* match: pair each front with its back as fast as you can; best time saved per deck */
+let mg=null,mTick=0;
+const mBest=(()=>{try{return JSON.parse(localStorage.getItem('study.match'))||{}}catch(e){return{}}})();
+const mTime=ms=>{const s=ms/1000;return s<60?s.toFixed(1)+'s':Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+function startMatch(){
+  clearInterval(mTick);
+  const d=deckById(cur)||S.decks[0];if(d)cur=d.id;
+  const seenQ=new Set(),seenA=new Set(),pick=[];
+  for(const c of d?[...d.cards].sort(()=>Math.random()-.5):[]){const q=c.q.trim(),a=c.a.trim();if(!q||!a||seenQ.has(q)||seenA.has(a)||q===a)continue;seenQ.add(q);seenA.add(a);pick.push(c);if(pick.length===6)break}
+  const tiles=pick.flatMap(c=>[{id:c.id,t:c.q,side:'q'},{id:c.id,t:c.a,side:'a'}]).sort(()=>Math.random()-.5).map((x,i)=>({...x,k:i,done:false}));
+  mg={d,tiles,sel:null,bad:[],miss:0,start:0,end:0};
+  renderMatch();
+}
+function renderMatch(){
+  const el=$('#match'),d=mg.d;
+  const bar=`<div class="row" style="justify-content:space-between">${S.decks.length?deckPicker('mDeck'):''}<span class="mstat"><span><b id="mClock">${mg.start?mTime((mg.end||now())-mg.start):'0.0s'}</b> <span class="small mute">time</span></span><span><b>${mg.miss}</b> <span class="small mute">miss${mg.miss===1?"":"es"}</span></span></span></div>`;
+  if(mg.tiles.length<4){el.innerHTML=`<div class="stage">${bar}<div class="card done"><h2>Match</h2><p class="mute" style="margin-top:8px">Match needs a deck with at least 2 different cards.</p><div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div></div></div>`;return}
+  const best=mBest[d.id];
+  if(mg.end){const t=mg.end-mg.start,isBest=mg.newBest;
+    el.innerHTML=`<div class="stage">${bar}<div class="card done"><p class="mute">${esc(d.name)} · Match</p><p class="big" style="margin-top:6px">${mTime(t)}</p>
+      <p style="margin-top:6px">${isBest?'New best time! 🎉':`Best: ${mTime(best)}`} · ${mg.miss} miss${mg.miss===1?'':'es'}</p>
+      <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" id="mAgain">Play again</button><button class="btn" data-go="today">Done</button></div></div></div>`;return}
+  el.innerHTML=`<div class="stage" style="max-width:820px">${bar}
+    <p class="small mute">Tap a word, then tap what it matches. ${best?`Your best on this deck: ${mTime(best)}.`:'The clock starts on your first tap.'}</p>
+    <div class="mgrid">${mg.tiles.map(x=>`<button class="mt${x.done?' ok':''}${mg.bad.includes(x.k)?' no':''}" data-k="${x.k}" aria-pressed="${mg.sel===x.k}"${x.done?' tabindex="-1" aria-hidden="true"':''}>${esc(x.t)}</button>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end"><button class="link" id="mAgain">Shuffle new cards</button></div></div>`;
+}
+function tapTile(k){
+  const x=mg.tiles[k];if(!x||x.done)return;
+  if(!mg.start){mg.start=now();mTick=setInterval(()=>{const c=$('#mClock');if(c&&mg.start&&!mg.end)c.textContent=mTime(now()-mg.start)},100)}
+  mg.bad=[];
+  if(mg.sel==null||mg.sel===k){mg.sel=mg.sel===k?null:k;return renderMatch()}
+  const y=mg.tiles[mg.sel];
+  if(y.id===x.id&&y.side!==x.side){x.done=y.done=true;mg.sel=null;
+    if(mg.tiles.every(t=>t.done)){mg.end=now();clearInterval(mTick);const t=mg.end-mg.start;mg.newBest=!mBest[mg.d.id]||t<mBest[mg.d.id];if(mg.newBest){mBest[mg.d.id]=t;try{localStorage.setItem('study.match',JSON.stringify(mBest))}catch(e){}}logIt();save()}}
+  else{mg.miss++;mg.bad=[k,mg.sel];mg.sel=null;setTimeout(()=>{if(mg.bad.includes(k)){mg.bad=[];renderMatch()}},450)}
+  renderMatch();
+}
+$('#match').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){clearInterval(mTick);show(b.dataset.go)}else if(b.dataset.k!=null)tapTile(+b.dataset.k);else if(b.id==='mAgain')startMatch()});
+$('#match').addEventListener('change',e=>{if(e.target.id==='mDeck'){cur=e.target.value;startMatch()}});
 
 /* decks / edit */
 let search='';
@@ -945,7 +1004,7 @@ const tDraw=()=>{
   $('#tGo').textContent=tInt?'Pause':tLeft<tMin*60?'Resume':'Start';
   const n=S.focus[dkey()]||0;$('#tDone').textContent=`${n} focus session${n===1?'':'s'} today`;
   document.querySelectorAll('#tModes button').forEach(b=>b.classList.toggle('pri',+b.dataset.m===tMin));
-  document.title=tInt?$('#tTime').textContent+' · Study':'Study';
+  document.title=tInt?$('#tTime').textContent+' · Study Thing':'Study Thing';
 };
 const tStop=()=>{clearInterval(tInt);tInt=null};
 const beep=()=>{try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+1.2);o.start();o.stop(a.currentTime+1.2)}catch(e){}};
@@ -968,7 +1027,7 @@ $('#imp').addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(!Array.isArray(d.decks))throw 0;
     ask(`Replace everything with this backup (${d.decks.length} decks)?`,'Replace',()=>{S=clean(d);cur=S.decks[0]?.id;save();show('today');toast('Backup restored')});
-  }catch(err){toast('That file is not a Study backup')}
+  }catch(err){toast('That file is not a Study Thing backup')}
   e.target.value='';
 });
 
@@ -1146,7 +1205,7 @@ const allClasses=()=>{const m=new Map();for(const g of GRADES)for(const[dep,cs]o
 function shareDeck(d){
   const k=shared.find(s=>s.id===d.id),was=k?.subject||mySubject||'';
   dF.dataset.ok=k?'Update kit':'Share';
-  open(`<h2>${k?'Update':'Share'} “${esc(d.name)}” as a class kit</h2><p class="small mute">Everyone signed in to Study can see it and add it to their decks. ${admin?.active?'Kits you share as admin are pinned at the top.':'You can update or unshare it any time.'}</p>
+  open(`<h2>${k?'Update':'Share'} “${esc(d.name)}” as a class kit</h2><p class="small mute">Everyone signed in to Study Thing can see it and add it to their decks. ${admin?.active?'Kits you share as admin are pinned at the top.':'You can update or unshare it any time.'}</p>
     <label class="l">Class<select class="f" id="kitCls"><option value="">Any class</option>${[...allClasses()].map(([dep,cs])=>`<optgroup label="${esc(dep)}">${[...cs].map(c=>`<option${c===was?' selected':''}>${esc(c)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <p class="small mute">${d.cards.length} card${d.cards.length===1?'':'s'} will be shared. Your progress stays private.</p>`,()=>{saveKit(d,$('#kitCls').value)});
   dF.dataset.ok='';
