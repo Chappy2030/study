@@ -914,43 +914,14 @@ async function loadFinals(){
 }
 const upcoming=()=>finals.filter(x=>inGrade(x)&&examAt(x)>=Date.now()-3*3600e3).sort((a,b)=>examAt(a)-examAt(b));
 function renderFinals(){
-  const gradeBar=`<div class="grades" role="group" aria-label="Grade">${GRADES.map(g=>`<button data-grade="${g}" aria-pressed="${g===myGrade}">${g}<span>${finals.filter(x=>x.grade===g).length||''}</span></button>`).join('')}</div>`;
-  if(!myGrade){$('#finals').innerHTML=gradeBar+`<div class="card done"><h2>Pick your grade</h2><p class="mute" style="margin-top:8px">Choose your grade above to see your finals schedule.</p></div>`;return}
+  const gradeBar=`<div class="grades" role="group" aria-label="Grade">${GRADES.map(g=>`<button data-grade="${g}" aria-pressed="${g===myGrade}">${g}</button>`).join('')}</div>`;
+  if(!myGrade){$('#finals').innerHTML=gradeBar+`<div class="card done"><h2>Pick your grade</h2><p class="mute" style="margin-top:8px">Choose your grade above to see your classes.</p></div>`;return}
   const subs=subjectsFor(myGrade),all=subs.flatMap(([,c])=>c);
   if(mySubject&&!all.includes(mySubject))mySubject=null;
-  const inSub=x=>!mySubject||x.subject===mySubject;
-  const cnt=c=>finals.filter(x=>inGrade(x)&&x.subject===c).length;
   const subPanel=`<div class="card subs"><div class="row" style="justify-content:space-between"><h3>${esc(myGrade)} classes</h3><button class="chip" data-sub=""${mySubject?'':' aria-pressed="true"'}>All classes</button></div>
-    ${subs.map(([d,cs])=>`<div class="dept"><p>${esc(d)}</p><div>${cs.map(c=>`<button class="chip" data-sub="${esc(c)}" aria-pressed="${c===mySubject}">${esc(c)}${cnt(c)?`<span>${cnt(c)}</span>`:''}</button>`).join('')}</div></div>`).join('')}
+    ${subs.map(([d,cs])=>`<div class="dept"><p>${esc(d)}</p><div>${cs.map(c=>`<button class="chip" data-sub="${esc(c)}" aria-pressed="${c===mySubject}">${esc(c)}</button>`).join('')}</div></div>`).join('')}
     <p class="small mute">From Yutan Public Schools' 2026-27 course guides.</p></div>`;
-  const up=upcoming().filter(inSub),past=finals.filter(x=>inGrade(x)&&inSub(x)&&examAt(x)<Date.now()-3*3600e3).sort((a,b)=>examAt(b)-examAt(a));
-  const nx=up[0],ed=canEditFinals(),label=mySubject||myGrade;
-  const row=(x,old)=>{
-    const d=deckById(x.deck),n=daysTo(x),k=d?known(d):0,due=d?dueOf(d).length:0,sh=!d&&x.deck&&shared.find(s=>s.id===x.deck);
-    return `<div class="card exam${old?' old':''}">
-      <div class="days${n<=3&&!old?' hot':''}"><b>${n<0?'✓':n}</b><span>${n<0?'done':n===1?'day':'days'}</span></div>
-      <div style="display:grid;gap:4px">
-        <h3>${esc(x.name)}</h3>
-        ${x.subject&&!mySubject?`<p class="small"><span class="pill">${esc(x.subject)}</span></p>`:''}
-        <p class="mute small">${esc(fmtExam(x))}${x.place?' · '+esc(x.place):''}</p>
-        ${d?`<p class="small">${esc(d.name)}: <span class="due">${due} due</span> <span class="mute">· ${k} of ${d.cards.length} known</span></p><div class="meter"><i style="width:${d.cards.length?k/d.cards.length*100:0}%"></i></div>`
-          :x.deck?`<p class="small mute">Study deck: ${esc(x.deckName||'shared deck')}${cloud?'':' (sign in to add it)'}</p>`:''}
-        ${x.notes?`<p class="small" style="white-space:pre-wrap">${esc(x.notes)}</p>`:''}
-      </div>
-      <div class="row" style="align-self:center">
-        ${d&&!old?`<button class="btn sm pri" data-cram="${esc(x.id)}"${d.cards.length?'':' disabled'}>Cram all</button><button class="btn sm" data-xq="${esc(x.id)}">Quiz</button>`:''}
-        ${sh&&!old?`<button class="btn sm pri" data-xadd="${esc(x.id)}">Add study deck</button>`:''}
-        ${ed?`<button class="btn sm" data-xe="${esc(x.id)}">Edit</button>`:''}
-      </div>
-    </div>`};
-  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?`<a class="card boardlink" href="spanish1/" target="_blank" rel="noopener"><div><h3>Spanish 1 choice board</h3><p class="mute small">study.chappy.fish/spanish1 · cross out 3, write the other 6. Opens in a new tab.</p></div><span class="btn pri">Open board ↗</span></a>`:'')+`
-    ${nx?`<div class="card nextx">
-      <div><p class="mute">Next ${esc(label)} final</p><h2 style="font-size:clamp(26px,4vw,36px)">${esc(nx.name)}</h2><p>${esc(fmtExam(nx))}${nx.place?' · '+esc(nx.place):''}</p></div>
-      <div class="cd"><b>${daysTo(nx)}</b><span>${daysTo(nx)===1?'day left':'days left'}</span></div>
-    </div>`:`<div class="card done"><h2>${finalsLoaded||!sb?`No ${esc(label)} finals posted yet`:'Loading finals…'}</h2><p class="mute" style="margin-top:8px">${ed?'Add each final with its date and the shared deck to study. Everyone gets a countdown and a Cram button for that deck.':'The finals schedule is posted by the admin. Check back soon.'}</p></div>`}
-    <div class="row" style="justify-content:space-between;margin:22px 0 12px"><h2>Finals schedule</h2>${ed?'<button class="btn pri" id="addExam">+ Add final</button>':''}</div>
-    <div style="display:grid;gap:12px">${up.map(x=>row(x)).join('')}</div>
-    ${past.length?`<h3 style="margin:24px 0 10px" class="mute">Finished</h3><div style="display:grid;gap:12px">${past.map(x=>row(x,true)).join('')}</div>`:''}`;
+  $('#finals').innerHTML=gradeBar+subPanel+(mySubject==='Spanish 1'?`<a class="card boardlink" href="spanish1/" target="_blank" rel="noopener"><div><h3>Spanish 1 choice board</h3><p class="mute small">study.chappy.fish/spanish1 · cross out 3, write the other 6. Opens in a new tab.</p></div><span class="btn pri">Open board ↗</span></a>`:'');
 }
 function examDialog(x){
   const t=new Date();t.setDate(t.getDate()+7);
