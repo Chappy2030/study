@@ -137,6 +137,8 @@ main section[hidden]{display:none}
 .utable td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .utable td.n{font-variant-numeric:tabular-nums}
 .shared{border-style:dashed}
+.shared.pinned{border-style:solid;border-color:#c9d8ff;background:linear-gradient(180deg,#f5f8ff,#fff)}
+.pill.pin{background:#fff4d6;color:#8a5a00}
 .pill{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:#eef3ff;color:var(--blue);font-weight:600}
 @media(max-width:700px){.utable thead{display:none}.utable tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.utable td{border:0;padding:2px 0}}
 
@@ -372,14 +374,17 @@ function renderToday(){
     </div>`}).join('')}
     <button class="card btn" style="min-height:150px;border-style:dashed;box-shadow:none;border-radius:18px" id="newDeck">+ New deck</button>
   </div>
-  ${shared.length&&!viewing?`<h2 style="margin-top:28px">Shared decks</h2><p class="mute small">Made for everyone by the admin. Add one to study it with your own progress.</p>
-  <div class="grid" style="margin-top:12px">${shared.map(s=>{const mine=deckById(s.id),fresh=mine?s.data.cards.filter(c=>{const m=mine.cards.find(x=>x.id===c.id);return !m||m.q!==c.q||m.a!==c.a}).length:0;return`
-    <div class="card deck shared">
-      <div class="row" style="justify-content:space-between"><h3>${esc(s.data.name)}</h3><span class="pill">Shared</span></div>
-      <p class="mute">${s.data.cards.length} cards</p>
+  ${shared.length&&!viewing?`<div class="row" style="justify-content:space-between;margin-top:28px"><div><h2>Class kits</h2><p class="mute small">Decks people shared for their classes. Add one to study it with your own progress. Share your own from Decks.</p></div>
+    ${kitSubs().length>1?`<label class="small row" style="gap:6px">Class <select class="f" id="kitSub" style="width:auto"><option value="">All classes</option>${kitSubs().map(c=>`<option${c===kitSub?' selected':''}>${esc(c)}</option>`).join('')}</select></label>`:''}</div>
+  <div class="grid" style="margin-top:12px">${shared.filter(s=>!kitSub||s.subject===kitSub).map(s=>{const mine=deckById(s.id),fresh=mine?s.data.cards.filter(c=>{const m=mine.cards.find(x=>x.id===c.id);return !m||m.q!==c.q||m.a!==c.a}).length:0,own=s.owner&&s.owner===cloud?.uid;return`
+    <div class="card deck shared${s.pinned?' pinned':''}">
+      <div class="row" style="justify-content:space-between"><h3>${esc(s.data.name)}</h3><span class="row" style="gap:4px">${s.pinned?'<span class="pill pin">📌 Pinned</span>':''}${own&&!s.pinned?'<span class="pill">Yours</span>':''}</span></div>
+      <p class="mute">${s.subject?`<span class="pill">${esc(s.subject)}</span> `:''}${s.data.cards.length} cards</p>
+      ${admin?.active?`<button class="link small" data-unshr="${esc(s.id)}" style="justify-self:start">Remove kit</button>`:''}
       <div class="row">${mine?(fresh?`<button class="btn sm pri" data-sget="${esc(s.id)}">Get ${fresh} update${fresh===1?'':'s'}</button>`:'<span class="small mute">In your decks</span>'):`<button class="btn sm pri" data-sget="${esc(s.id)}">Add to my decks</button>`}</div>
     </div>`}).join('')}</div>`:''}`;
 }
+$('#today').addEventListener('change',e=>{if(e.target.id==='kitSub'){kitSub=e.target.value;renderToday()}});
 $('#today').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.go){revDeck=null;show(b.dataset.go)}
@@ -388,6 +393,7 @@ $('#today').addEventListener('click',e=>{
   if(b.dataset.ed){cur=b.dataset.ed;show('decks')}
   if(b.id==='newDeck')deckDialog();
   if(b.dataset.sget)getShared(b.dataset.sget);
+  if(b.dataset.unshr){const s=shared.find(x=>x.id===b.dataset.unshr);ask(`Remove the kit “${s?.data.name}” for everyone? People who already added it keep their copy.`,'Remove',()=>unshareDeck(b.dataset.unshr))}
 });
 
 /* review */
@@ -713,7 +719,8 @@ function renderDecks(){
       <button class="btn" id="nd" style="margin-top:6px">+ New deck</button></div>
     <div>${d?`
       <div class="card">
-        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="photo">Add from photo</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button>${admin?.active&&!viewing?(shared.some(s=>s.id===d.id)?'<button class="btn sm pri" id="shr">Update shared copy</button><button class="btn sm" id="unshr">Unshare</button>':'<button class="btn sm pri" id="shr">Share with everyone</button>'):''}</div></div>
+        <div class="row" style="justify-content:space-between"><h2>${esc(d.name)}</h2><div class="row"><button class="btn sm" id="rn">Rename</button><button class="btn sm" id="photo">Add from photo</button><button class="btn sm" id="bulk">Paste many</button><button class="btn sm" id="del">Delete deck</button>${cloud&&!viewing?(()=>{const k=shared.find(s=>s.id===d.id),canK=k&&(k.owner===cloud.uid||admin?.active);return k&&!canK?'<span class="pill">From a class kit</span>':canK?'<button class="btn sm pri" id="shr">Update kit</button><button class="btn sm" id="unshr">Unshare</button>':'<button class="btn sm pri" id="shr">Share as class kit</button>'})():''}
+</div></div>
         ${d.sample?'<p class="small mute">Example deck. Edit or delete it any time.</p>':''}
         <form id="add" class="row" style="margin-top:14px;align-items:end">
           <label class="l" style="flex:1 1 200px">Front<textarea class="f" id="aq" rows="2" style="min-height:60px" required></textarea></label>
@@ -1109,8 +1116,10 @@ async function loadNews(){
 }
 async function loadShared(){
   if(!cloud)return;
-  try{const{data,error}=await sb.from('study_shared').select('id,data,updated_at').order('updated_at',{ascending:false});if(error)throw error;
-    shared=data.filter(s=>s.data&&typeof s.data.name==='string'&&Array.isArray(s.data.cards));
+  try{let{data,error}=await sb.from('study_shared').select('id,data,updated_at,owner,subject,pinned').order('updated_at',{ascending:false});
+    if(error)({data,error}=await sb.from('study_shared').select('id,data,updated_at').order('updated_at',{ascending:false})); // before kits.sql ran
+    if(error)throw error;
+    shared=data.filter(s=>s.data&&typeof s.data.name==='string'&&Array.isArray(s.data.cards)).sort((a,b)=>(!!b.pinned)-(!!a.pinned)); // pinned (admin) kits first, then newest
     const v=views.find(x=>!$('#'+x).hidden);if(v==='today'||v==='admin'||v==='decks')rerender()}catch(e){}
 }
 async function loadExtras(){
@@ -1130,9 +1139,25 @@ function getShared(id){
   }
   save();rerender();toast(`${s.data.name}: ${n} card${n===1?'':'s'} added or updated`);
 }
-async function shareDeck(d){
-  try{const{error}=await sb.from('study_shared').upsert({id:d.id,data:{name:d.name,cards:d.cards.map(c=>({id:c.id,q:c.q,a:c.a}))}},{onConflict:'id'});if(error)throw error;
-    await loadShared();renderDecks();toast('Shared with everyone')}catch(e){toast('Not shared. '+(e.code==='42501'?'Admin rights needed.':friendly(e)))}
+/* class kits: anyone signed in can share a deck for a class; the admin's kits are pinned at the top */
+let kitSub='';
+const kitSubs=()=>[...new Set(shared.map(s=>s.subject).filter(Boolean))].sort();
+const allClasses=()=>{const m=new Map();for(const g of GRADES)for(const[dep,cs]of subjectsFor(g)){if(!m.has(dep))m.set(dep,new Set());cs.forEach(c=>m.get(dep).add(c))}return m};
+function shareDeck(d){
+  const k=shared.find(s=>s.id===d.id),was=k?.subject||mySubject||'';
+  dF.dataset.ok=k?'Update kit':'Share';
+  open(`<h2>${k?'Update':'Share'} “${esc(d.name)}” as a class kit</h2><p class="small mute">Everyone signed in to Study can see it and add it to their decks. ${admin?.active?'Kits you share as admin are pinned at the top.':'You can update or unshare it any time.'}</p>
+    <label class="l">Class<select class="f" id="kitCls"><option value="">Any class</option>${[...allClasses()].map(([dep,cs])=>`<optgroup label="${esc(dep)}">${[...cs].map(c=>`<option${c===was?' selected':''}>${esc(c)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <p class="small mute">${d.cards.length} card${d.cards.length===1?'':'s'} will be shared. Your progress stays private.</p>`,()=>{saveKit(d,$('#kitCls').value)});
+  dF.dataset.ok='';
+}
+async function saveKit(d,subject){
+  try{const row={id:d.id,data:{name:d.name,cards:d.cards.map(c=>({id:c.id,q:c.q,a:c.a}))},subject};if(admin?.active)row.pinned=true;
+    let{error}=await sb.from('study_shared').upsert(row,{onConflict:'id'});
+    if(error&&/column/i.test(error.message||'')){delete row.subject;delete row.pinned;({error}=await sb.from('study_shared').upsert(row,{onConflict:'id'}))}
+    if(error)throw error;
+    await loadShared();renderDecks();toast(admin?.active?'Kit shared and pinned':'Kit shared with everyone')}
+  catch(e){toast('Not shared. '+(e.code==='42501'?'Only the person who made a kit can change it.':friendly(e)))}
 }
 async function unshareDeck(id){
   try{const{error}=await sb.from('study_shared').delete().eq('id',id);if(error)throw error;await loadShared();rerender();toast('No longer shared')}catch(e){toast('Couldn\'t unshare. '+friendly(e))}
@@ -1152,7 +1177,7 @@ async function renderAdmin(){
       <div class="row" style="margin-top:10px"><button class="btn pri" id="newsPost">Post</button><button class="btn" id="newsClear"${nowMsg?'':' disabled'}>Remove</button></div>
     </div>
     <div class="card">
-      <h2>Shared decks</h2><p class="mute small">Share one of your decks from Decks with “Share with everyone”.</p>
+      <h2>Class kits</h2><p class="mute small">Anyone signed in can share a kit from Decks. Kits you share are pinned at the top. You can remove anyone's kit here.</p>
       <div style="display:grid;gap:8px;margin-top:10px">${shared.map(s=>`<div class="row" style="justify-content:space-between"><span>${esc(s.data.name)} <span class="mute small">· ${s.data.cards.length} cards</span></span><button class="btn sm" data-unshr="${esc(s.id)}">Unshare</button></div>`).join('')||'<p class="mute">Nothing shared yet.</p>'}</div>
     </div>
   </div>
