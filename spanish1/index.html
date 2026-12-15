@@ -182,7 +182,41 @@ const meLine=['Yo',{o:['soy','tengo']},{o:SOY,when:p=>p[0]==='soy'},{o:TENGO,whe
 const CLASSES=['arte','ciencias','educación física','español','estudios sociales','historia','inglés','matemáticas','música']; // the user's class word bank
 const HOURS=['una','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce'];
 const MINS=['en punto','y cinco','y diez','y cuarto','y veinte','y veinticinco','y media'];
+// possessives, Pg. 95: [word, English, which noun list]. mi/tu/su go with one person, mis/tus/sus with more than one;
+// nuestro also matches boy/girl. Noun list: 0 one (any), 1 more than one (any), 2 one boy, 3 one girl, 4 boys, 5 girls
+const POS=[['Mi','my',0],['Mis','my',1],['Tu','your',0],['Tus','your',1],['Su','his/her',0],['Sus','his/her',1],['Nuestro','our',2],['Nuestra','our',3],['Nuestros','our',4],['Nuestras','our',5]];
+const KIN=[['padre','padres','father','parents','m'],['madre','madres','mother','mothers','f'],['abuelo','abuelos','grandfather','grandparents','m'],['abuela','abuelas','grandmother','grandmothers','f'],
+  ['hermano','hermanos','brother','siblings','m'],['hermana','hermanas','sister','sisters','f'],['tío','tíos','uncle','aunts and uncles','m'],['tía','tías','aunt','aunts','f'],
+  ['primo','primos','cousin','cousins','m'],['prima','primas','cousin','cousins','f'],['hijo','hijos','son','children','m'],['hija','hijas','daughter','daughters','f'],
+  ['padrastro','padrastros','stepfather','stepfathers','m'],['madrastra','madrastras','stepmother','stepmothers','f'],['hermanastro','hermanastros','stepbrother','stepbrothers','m'],['hermanastra','hermanastras','stepsister','stepsisters','f'],
+  ['sobrino','sobrinos','nephew','nieces and nephews','m'],['sobrina','sobrinas','niece','nieces','f'],['nieto','nietos','grandson','grandchildren','m'],['nieta','nietas','granddaughter','granddaughters','f'],
+  ['esposo','esposos','husband','husbands','m'],['esposa','esposas','wife','wives','f'],['perro','perros','dog','dogs','m'],['gato','gatos','cat','cats','m'],['mascota','mascotas','pet','pets','f']];
+const KIN_EN=Object.fromEntries(KIN.flatMap(k=>[[k[0],k[2]],[k[1],k[3]]]));
+const NOUNS=[KIN.map(k=>k[0]),KIN.map(k=>k[1]),KIN.filter(k=>k[4]==='m').map(k=>k[0]),KIN.filter(k=>k[4]==='f').map(k=>k[0]),KIN.filter(k=>k[4]==='m').map(k=>k[1]),KIN.filter(k=>k[4]==='f').map(k=>k[1])];
+const posG=p=>POS.find(x=>x[0]===p[0])?.[2];
+const posLine=[{o:POS.map(x=>x[0])},...NOUNS.map((o,g)=>({o,when:p=>posG(p)===g})),
+  {cls:'tr',t:p=>{const s=POS.find(x=>x[0]===p[0]),w=s&&KIN_EN[p[1+s[2]]];return w?`= ${s[1]} ${w}`:''}}];
+// school verbs, Pg. 111-112: [Spanish, English, English after he/she]. Subjects: [word, English, which ending]
+const VERBS=[['estudiar','study','studies'],['hablar','talk','talks'],['enseñar','teach','teaches'],['contestar','answer','answers'],['necesitar ayuda','need help','needs help'],
+  ['usar la computadora','use the computer','uses the computer'],['trabajar','work','works'],['dibujar','draw','draws'],['llegar','arrive','arrives'],['tomar apuntes','take notes','takes notes'],
+  ['sacar una buena nota','get a good grade','gets a good grade'],['practicar','practice','practices'],['escuchar','listen','listens'],['ayudar','help','helps'],['mirar','watch','watches'],['descansar','rest','rests']];
+const SUBJ=[['Yo','I',0],['Tú','you',1],['Él','he',2],['Ella','she',2],['Usted','you',2],['Nosotros','we',3],['Nosotras','we',3],['Ellos','they',4],['Ellas','they',4],['Ustedes','you all',4]];
+const ENDS=['o','as','a','amos','an'];
+const FORMS=ENDS.map(e=>VERBS.map(v=>v[0].replace(/^(\S+)ar\b/,(m,s)=>s+e)));
+const subj=p=>SUBJ.find(x=>x[0]===p[0]);
+const verbBlanks=FORMS.map((o,g)=>({o,when:p=>subj(p)?.[2]===g}));
+const verbEn=p=>{const s=subj(p);if(!s)return'';const i=FORMS[s[2]].indexOf(p[1+s[2]]);if(i<0)return'';
+  const e=VERBS[i][s[1]==='he'||s[1]==='she'?2:1];return `${s[0]==='Yo'?'I':s[1]} ${e}`};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+// extra words for full sentences: [Spanish, English]
+const MORE=[['en la clase de','in … class'],['en la biblioteca','in the library'],['todos los días','every day'],['con mis amigos','with my friends'],['después de las clases','after school'],['antes del examen','before the test'],['en la escuela','at school'],['por la mañana','in the morning'],['por la tarde','in the afternoon']];
+const CLASS_EN={arte:'art','ciencias':'science','educación física':'P.E.','español':'Spanish','estudios sociales':'social studies','historia':'history','inglés':'English','matemáticas':'math','música':'music'};
 const FILL={
+  3:{lines:4,parts:posLine},
+  7:{lines:4,parts:[{o:SUBJ.map(x=>x[0])},...verbBlanks,'.',{cls:'tr',t:p=>{const v=verbEn(p);return v?`= ${cap(v)}.`:''}}]},
+  8:{lines:2,parts:[{o:SUBJ.map(x=>x[0])},...verbBlanks,{o:MORE.map(x=>x[0])},{o:CLASSES,when:p=>p[6]==='en la clase de'},'.',
+    {cls:'tr',t:p=>{const v=verbEn(p),m=MORE.find(x=>x[0]===p[6]);if(!v||!m)return'';
+      const e=m[0]==='en la clase de'?(CLASS_EN[p[7]]?`in ${CLASS_EN[p[7]]} class`:''):m[1];return e?`= ${cap(v)} ${e}.`:''}}]},
   2:{lines:4,parts:meLine},
   5:{rows:[['Por la mañana tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.'],['Por la tarde tengo',{o:CLASSES},',',{o:CLASSES},{t:p=>/^h?i/.test(p[2]||'')?'e':'y'},{o:CLASSES},'.']]},
   6:{rows:[['La clase de',{o:CLASSES},'es difícil para mí.'],['La clase de',{o:CLASSES},'es difícil para mí.'],['La clase de',{o:CLASSES},'es fácil para mí.'],['La clase de',{o:CLASSES},'es fácil para mí.']]},
