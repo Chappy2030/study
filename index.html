@@ -188,11 +188,39 @@ dialog form{display:grid;gap:14px;padding:22px}
 .toast.on{opacity:1}
 footer{padding-bottom:40px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* polish (2026-12-15) */
+h1{display:flex;align-items:center;gap:12px}
+h1 .logo{width:44px;height:44px;flex:none;border-radius:12px;box-shadow:0 4px 14px #0a254033}
+@media(max-width:640px){h1 .logo{width:36px;height:36px;border-radius:10px}}
+nav button{transition:background .15s,color .15s}
+nav button:not([aria-current=page]):hover{background:var(--panel)}
+.btn{transition:transform .12s,border-color .15s,box-shadow .15s,background .15s}
+.btn:not(:disabled):hover{border-color:#c9d5f2;transform:translateY(-1px)}
+.btn.pri:not(:disabled):hover{box-shadow:inset 0 1px 0 #ffffff40,0 10px 22px #1f5eff4d}
+.btn:not(:disabled):active{transform:none}
+.card{background:linear-gradient(180deg,#fff,#fdfeff)}
+.deck{transition:transform .15s,box-shadow .15s}
+.deck:hover{transform:translateY(-2px);box-shadow:0 1px 2px #0b13240d,0 16px 36px #0b13241a}
+#newDeck{border:1.5px dashed #c9d5f2!important;background:#ffffff80;color:var(--blue);font-weight:600}
+#newDeck:hover{background:#eef3ff;border-color:var(--blue)!important}
+.stats div{background:linear-gradient(180deg,#f4f7fc,#eef2f9);border:1px solid #e9edf5}
+.stats b{font-family:var(--serif);font-size:26px}
+.flash{background:radial-gradient(120% 80% at 50% 0%,#f3f7ff,#fff 60%)}
+.opts{counter-reset:o}
+.opts button{display:flex;align-items:center;gap:12px;transition:border-color .15s,transform .12s,background .15s}
+.opts button:not(:disabled):hover{border-color:#c9d5f2;background:#fafcff;transform:translateX(2px)}
+.opts button .k{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:999px;background:var(--panel);font:600 13px "Hanken Grotesk",sans-serif;color:var(--mute)}
+.opts button.ok .k{background:var(--green);color:#fff}
+.opts button.no .k{background:var(--red);color:#fff}
+main section:not([hidden]){animation:rise .22s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+footer .wrap{border-top:1px solid var(--line);padding-top:18px}
+@media(prefers-reduced-motion:reduce){main section:not([hidden]){animation:none}.btn,.deck,.opts button{transform:none!important}}
 </style>
 </head>
 <body>
 <header class="band glow"><div class="wrap">
-  <h1>Study Thing</h1>
+  <h1><img class="logo" src="favicon.svg?v=2" alt="">Study Thing</h1>
   <nav aria-label="Sections">
     <button data-v="today">Today</button>
     <button data-v="review">Review</button>
@@ -500,7 +528,7 @@ function renderQuiz(){
     <div class="row" style="justify-content:space-between">${deckPicker('qzDeck')}<label class="row small" style="gap:6px"><input type="checkbox" id="qzFlip"${qz.flip?' checked':''} style="width:20px;height:20px"> Answer → question</label></div>
     <div class="prog"><i style="width:${qz.i/qz.items.length*100}%"></i></div>
     <div class="card flash" style="min-height:180px;cursor:default"><span class="tag">Question ${qz.i+1} of ${qz.items.length} · score ${qz.score}</span><div class="q">${esc(qz.flip?it.c.a:it.c.q)}</div></div>
-    <div class="opts">${it.opts.map((o,k)=>`<button data-o="${k}" class="${it.pick==null?'':o===it.ans?'ok':o===it.pick?'no':''}"${it.pick==null?'':' disabled'}>${k+1}. ${esc(o)}</button>`).join('')}</div>
+    <div class="opts">${it.opts.map((o,k)=>`<button data-o="${k}" class="${it.pick==null?'':o===it.ans?'ok':o===it.pick?'no':''}"${it.pick==null?'':' disabled'}><span class="k">${k+1}</span><span>${esc(o)}</span></button>`).join('')}</div>
     ${it.pick!=null?'<button class="btn pri" id="qNext">Next</button>':''}
   </div>`;
 }
