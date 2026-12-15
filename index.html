@@ -88,6 +88,18 @@ main section[hidden]{display:none}
 .picks button[aria-pressed=true]{background:var(--nav);border-color:var(--nav);color:#fff}
 .dlist.boxes{display:flex;flex-wrap:wrap;gap:6px}
 /* speak */
+.slist{display:grid;gap:10px}
+.sl{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left}
+.sl .n{width:28px;height:28px;border-radius:99px;background:var(--panel);display:grid;place-items:center;font-weight:600;font-size:14px;color:var(--mute)}
+.sl .es{font:600 20px/1.35 var(--serif)}
+.sl .en{color:var(--mute);font-size:15px}
+.sl .words{justify-content:flex-start;margin-top:0}
+.sl.ok{border-color:#bfe8d5;background:#f6fcf9}.sl.bad{border-color:#f7c4d2;background:#fff8fa}
+.blank{height:28px;border-bottom:2px dashed var(--line)}
+.fixes{margin:8px 0 0;padding-left:18px;font-size:14px;display:grid;gap:4px}
+.fixes .link{padding:0;font-weight:600}
+.banner{padding:14px 16px;border-radius:14px;font-weight:600}
+.banner.g{background:#e8f7f0;color:#0b7a50}.banner.b{background:#fdecf1;color:#c01e4b}
 .mic{width:96px;height:96px;border-radius:50%;border:0;background:linear-gradient(180deg,#3d78ff,var(--blue));color:#fff;display:grid;place-items:center;margin:0 auto;cursor:pointer;box-shadow:0 10px 26px #1f5eff4d}
 .mic svg{width:38px;height:38px}
 .mic.on{background:linear-gradient(180deg,#ff5b85,var(--red));animation:pulse 1.2s infinite}
@@ -515,7 +527,7 @@ $('#board').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   if(b.dataset.bl!=null){bcL=+b.dataset.bl;renderBoard()}
   else if(b.dataset.bx!=null){bcI=+b.dataset.bx;bcL=0;renderBoard()}
   else if(b.id==='bcPrev')bcGo(-1);else if(b.id==='bcNext')bcGo(1);
-  else if(b.id==='bcSpeak'){const n=boardCards()[bcI]?.n;spBoard=true;show('speak');const i=sp.items.findIndex(x=>x.c.id===n+'-'+bcL);if(i>0){sp.i=i;renderSpeak()}}
+  else if(b.id==='bcSpeak'){spBoard=true;show('speak');if(sp.groups[bcI]){sp.g=bcI;renderSpeak()}}
   else if(b.id==='bcHear'){const x=boardCards()[bcI];if(!x||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x.lines[bcL].split(/\s+=\s+/)[0]);u.lang='es-MX';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('es'));if(v)u.voice=v;speechSynthesis.speak(u)}
 });
 addEventListener('keydown',e=>{if($('#board').hidden||e.target.matches?.('input,textarea,select')||$('#dlg').open)return;
@@ -530,16 +542,24 @@ const spPref=(()=>{try{return JSON.parse(localStorage.getItem('study.speak'))||{
 spPref.lang??='es-MX';spPref.sides??={};delete spPref.side;spPref.show??=true;
 const spSave=()=>{try{localStorage.setItem('study.speak',JSON.stringify(spPref))}catch(e){}};
 const norm=t=>String(t).toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N}\s']/gu,' ').replace(/\s+/g,' ').trim();
-const bare=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'');
+/* letters that only differ by an accent mark; ñ is its own letter, not an accented n */
+const bare=t=>t.normalize('NFD').replace(/ñ/g,'ñ').replace(/[̀-ͯ]/g,'');
 /* edit distance; a letter that only differs by its accent costs half */
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;const r=[...Array(n+1).keys()];for(let i=1;i<=m;i++){let p=r[0];r[0]=i;for(let j=1;j<=n;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,p+(a[i-1]===b[j-1]?0:bare(a[i-1])===bare(b[j-1])?.5:1));p=t}}return r[n]}
 const simW=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length,1);
-/* score what was heard against the target: a match for each word, then overall */
+/* score what was heard against the target: line the words up in order, then score each word and the whole */
 function scoreIt(target,heard){
-  const T=norm(target),H=norm(heard),tw=T.split(' ').filter(Boolean),hw=H.split(' ').filter(Boolean),used=new Set();
-  const words=tw.map(w=>{let best=0,bi=-1;hw.forEach((h,i)=>{if(used.has(i))return;const v=simW(w,h);if(v>best){best=v;bi=i}});if(best>=.5)used.add(bi);return{w,v:best}});
-  const extra=hw.length-used.size,per=words.reduce((n,x)=>n+x.v,0)/Math.max(words.length,1);
-  return{words,score:Math.max(0,Math.round(100*Math.max(simW(T,H),per-extra*.08)))};
+  const tw=norm(target).split(' ').filter(Boolean),hw=norm(heard).split(' ').filter(Boolean),k=tw.length,n=hw.length;
+  const A=Array.from({length:k+1},()=>Array(n+1).fill(0)),W=Array.from({length:k+1},()=>Array(n+1).fill(0));
+  for(let j=1;j<=n;j++){A[0][j]=A[0][j-1]-.1;W[0][j]=2}
+  for(let i=1;i<=k;i++)for(let j=0;j<=n;j++){
+    let best=A[i-1][j],how=1; // target word missed
+    if(j){const s=simW(tw[i-1],hw[j-1]);if(s>=.5&&A[i-1][j-1]+s>best){best=A[i-1][j-1]+s;how=3}
+      if(A[i][j-1]-.1>best){best=A[i][j-1]-.1;how=2}} // extra heard word
+    A[i][j]=best;W[i][j]=how}
+  const words=tw.map(w=>({w,v:0,h:''}));
+  for(let i=k,j=n;i>0||j>0;){const h=W[i][j];if(h===3){words[i-1].v=simW(tw[i-1],hw[j-1]);words[i-1].h=hw[j-1];i--;j--}else if(h===1||!j)i--;else j--}
+  return{words,score:Math.max(0,Math.min(100,Math.round(100*A[k][n]/Math.max(k,1))))};
 }
 /* a card side can hold choices like "hola / buenos días" */
 const targetsOf=t=>{const l=String(t).split(/\s*[\/;]\s*/).filter(x=>norm(x));return l.length?l:[String(t)]};
@@ -548,54 +568,98 @@ const EN=new Set('the a an to is are of and or in on it you i my your he she we 
 const enCount=t=>norm(t).split(' ').filter(w=>EN.has(w)).length;
 const sideOf=d=>{if(!d||d.board)return 'a';if(spPref.sides[d.id])return spPref.sides[d.id];const n=d.cards.reduce((n,c)=>n+enCount(c.a)-enCount(c.q),0),en=spPref.lang.startsWith('en');return (n>0)===en?'a':'q'};
 const sayOf=c=>sideOf(sp.d)==='a'?c.a:c.q,cueOf=c=>sideOf(sp.d)==='a'?c.q:c.a;
-/* the Spanish 1 board flashcards as a Speak deck: every sentence, in box order, always Spanish */
-let spBoard=false;
-const boardDeck=()=>{const L=boardCards();return L.length?{id:'__board',name:'Spanish 1 flashcards',board:true,
-  cards:L.flatMap(x=>x.lines.map((l,i)=>{const[es,en]=l.split(/\s+=\s+/);return{id:x.n+'-'+i,q:`${x.name} · sentence ${i+1}`+(en?` (= ${en})`:''),a:es}}))}:null};
+/* Speak works like the oral test: look at a whole box (all its sentences), press Ready,
+   then say them all from memory. Each sentence is scored and mispronounced words get a tip. */
+let spBoard=true; // open on the board flashcards when there are some
 const spLangNow=()=>sp?.d?.board?'es-MX':spPref.lang;
+const FULL=90; // a sentence needs this score, and no word flagged, for full credit
+const pass=l=>l.score>=FULL&&!l.fixes.length;
+function spGroups(d){
+  if(d.board)return boardCards().map(x=>({title:x.name,lines:x.lines.map((l,i)=>{const[es,en]=l.split(/\s+=\s+/);return{say:es,en:en||'',cue:''}})}));
+  const cs=[...d.cards].sort(()=>Math.random()-.5).slice(0,12),g=[];
+  for(let i=0;i<cs.length;i+=4)g.push({title:`Set ${g.length+1}`,lines:cs.slice(i,i+4).map(c=>({say:sayOf(c),en:'',cue:cueOf(c)}))});
+  return g;
+}
 function startSpeak(){
-  let d=spBoard&&boardDeck();if(!d){spBoard=false;d=deckById(cur)||S.decks[0];if(d)cur=d.id}
-  sp={d,items:d?(d.board?d.cards:[...d.cards].sort(()=>Math.random()-.5).slice(0,10)).map(c=>({c,best:null})):[],i:0,listening:false,err:''};
+  let d=spBoard&&boardCards().length?{id:'__board',name:'Spanish 1 flashcards',board:true,cards:[]}:null;
+  if(!d){spBoard=false;d=deckById(cur)||S.decks[0];if(d)cur=d.id}
+  sp={d,groups:[],g:0,phase:'study',heard:'',interim:'',res:null,listening:false,err:'',done:[]};
+  if(d)sp.groups=spGroups(d);
   renderSpeak();
 }
-const tone=n=>n>=85?'g':n>=60?'m':'b';
+const tone=n=>n>=FULL?'g':n>=60?'m':'b';
 const micSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>';
+const spkSvg='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+/* a pronunciation tip for a word that didn't come through right */
+function tipFor(w,h){
+  if(!h)return 'This word was missing or unclear. Say every word clearly.';
+  if(bare(w)===bare(h)&&w!==h)return 'Stress the syllable with the accent mark.';
+  const t=[[/rr/,'Roll the rr strongly.'],[/ñ/,'ñ sounds like the “ny” in canyon.'],[/ll/,'ll sounds like the “y” in yes.'],[/j|g[eéií]/,'j (and g before e or i) sounds like a breathy English h.'],[/^h/,'The h is silent.'],[/qu/,'qu sounds like k. The u is silent.'],[/z|c[eéií]/,'z, and c before e or i, sound like s.'],[/v/,'v sounds like a soft b.'],[/[^r]r[^r]|^r|r$/,'Tap the r quickly, like the “tt” in butter.']];
+  for(const[re,tip]of t)if(re.test(w))return tip;
+  return 'Keep the vowels short and pure: a “ah”, e “eh”, i “ee”, o “oh”, u “oo”.';
+}
+/* split everything that was heard into one piece per sentence, in order, to get the best total score */
+function gradeAll(lines,heard){
+  const hw=norm(heard).split(' ').filter(Boolean),k=lines.length,n=hw.length;
+  const dp=Array.from({length:k+1},()=>Array(n+1).fill(-1)),from=Array.from({length:k+1},()=>Array(n+1).fill(0));
+  dp[0].fill(0);
+  for(let i=0;i<k;i++){const tl=norm(lines[i].say).split(' ').length,max=tl*2+3;
+    for(let j=0;j<=n;j++){if(dp[i][j]<0)continue;
+      for(let j2=j;j2<=Math.min(n,j+max);j2++){const s=scoreIt(lines[i].say,hw.slice(j,j2).join(' ')).score;if(dp[i][j]+s>dp[i+1][j2]){dp[i+1][j2]=dp[i][j]+s;from[i+1][j2]=j}}}}
+  let j=dp[k].indexOf(Math.max(...dp[k]));const seg=[];
+  for(let i=k;i>0;i--){const a=from[i][j];seg[i-1]=hw.slice(a,j).join(' ');j=a}
+  return lines.map((l,i)=>{const r=scoreIt(l.say,seg[i]);return{...r,heard:seg[i],fixes:r.words.filter(x=>x.v<.85).map(x=>({w:x.w,h:x.v>=.5?x.h:'',tip:tipFor(x.w,x.v>=.5?x.h:'')}))}});
+}
 function renderSpeak(){
   const el=$('#speak');
   const bd=boardCards().length,isB=!!sp.d?.board;
   const picker=S.decks.length||bd?`<select class="f" id="spDeck" style="width:auto;min-width:200px">${bd?`<option value="__board"${isB?' selected':''}>Spanish 1 flashcards</option>`:''}${S.decks.map(d=>`<option value="${esc(d.id)}"${!isB&&d.id===cur?' selected':''}>${esc(d.name)}</option>`).join('')}</select>`:'';
   const bar=`<div class="row" style="justify-content:space-between">${picker}<span class="row">
-    ${isB?'<span class="small mute">Spanish · your board sentences</span>':`<label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>`}
-    <label class="small row" style="gap:6px"${isB?' hidden':''}>Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label></span></div>`;
+    ${isB?'<span class="small mute">Spanish · your board sentences</span>':`<label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}</span></div>`;
   const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
   if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study in Chrome, Edge or Safari to practice out loud.");return}
   if(!isSecureContext){el.innerHTML=msg("The microphone only works on a secure page. Use <b>https://study.chappy.fish</b> once it's ready.");return}
-  if(!sp.items.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
-  if(sp.i>=sp.items.length){
-    const done=sp.items.filter(x=>x.best!=null),avg=done.length?Math.round(done.reduce((n,x)=>n+x.best,0)/done.length):0,low=done.filter(x=>x.best<85);
-    el.innerHTML=`<div class="stage"><div class="card done"><p class="mute">${esc(sp.d.name)} · pronunciation</p>
-    ${done.length?`<p class="score ${tone(avg)}" style="margin-top:8px">${avg}%</p><p style="margin-top:8px">${avg>=85?'Sounding great.':avg>=60?'Good start. Practice the ones below again.':'Keep at it. Tap Hear it first, then copy the sound.'}</p>`:'<p style="margin-top:8px">You skipped every card.</p>'}
-    ${low.length?`<div style="text-align:left;margin-top:18px;display:grid;gap:8px">${low.map(x=>`<div class="ci" style="grid-template-columns:minmax(0,1fr) auto"><p>${esc(sayOf(x.c))}</p><b style="color:var(--${x.best>=60?'amber':'red'})">${x.best}%</b></div>`).join('')}</div>`:''}
-    <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" id="spAgain">Practice again</button><button class="btn" data-go="today">Done</button></div></div></div>`;
+  if(!sp.groups.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
+  if(sp.g>=sp.groups.length){
+    const rows=sp.groups.map((g,i)=>({g,r:sp.done[i]})).filter(x=>x.r);
+    const full=rows.filter(x=>x.r.every(l=>pass(l))).length;
+    el.innerHTML=`<div class="stage"><div class="card done"><p class="mute">${esc(sp.d.name)} · speaking practice</p>
+      <p class="score ${rows.length&&full===rows.length?'g':full?'m':'b'}" style="margin-top:8px">${full}/${rows.length}</p><p style="margin-top:6px">${rows.length?`${full===1?'box':'boxes'} with full credit`:'You skipped every box.'}</p>
+      ${rows.length?`<div style="text-align:left;margin-top:18px;display:grid;gap:8px">${rows.map(x=>{const ok=x.r.every(l=>pass(l)),avg=Math.round(x.r.reduce((n,l)=>n+l.score,0)/x.r.length);return`<div class="ci" style="grid-template-columns:minmax(0,1fr) auto"><p>${esc(x.g.title)}</p><b style="color:var(--${ok?'green':avg>=60?'amber':'red'})">${ok?'Full credit':avg+'%'}</b></div>`}).join('')}</div>`:''}
+      <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" id="spAgain">Practice again</button><button class="btn" data-go="today">Done</button></div></div></div>`;
     return;
   }
-  const it=sp.items[sp.i],showSay=spPref.show||it.best!=null;
-  el.innerHTML=`<div class="stage">${bar}
-    <div class="prog"><i style="width:${sp.i/sp.items.length*100}%"></i></div>
-    <div class="card flash" style="cursor:default;min-height:340px"><span class="tag">Card ${sp.i+1} of ${sp.items.length}</span>
-      <div style="width:100%">
-        <p class="mute">${esc(cueOf(it.c))}</p>
-        <div class="q" style="margin-top:6px">${showSay?esc(sayOf(it.c)):'<span class="mute">Say it from memory</span>'}</div>
-        <div style="margin-top:22px"><button class="mic${sp.listening?' on':''}" id="spMic" aria-label="${sp.listening?'Stop listening':'Start speaking'}">${micSvg}</button>
-        <p class="small mute" style="margin-top:10px" aria-live="polite">${sp.listening?'Listening… say it now':sp.err?esc(sp.err):it.best==null?'Tap the mic and say it out loud':'Tap the mic to try again'}</p></div>
-        ${it.words?`<div style="margin-top:14px"><p class="score ${tone(it.last)}">${it.last}%</p>${it.best!==it.last?`<p class="small mute" style="margin-top:4px">Best: ${it.best}%</p>`:''}
-          <div class="words">${it.words.map(x=>`<span class="${tone(Math.round(x.v*100))}">${esc(x.w)}</span>`).join('')}</div>
-          <p class="small mute" style="margin-top:10px">Heard: “${esc(it.heard||'…')}”</p></div>`:''}
-      </div></div>
-    <div class="row" style="justify-content:space-between">
-      <span class="row"><button class="btn" id="spHear">Hear it</button><label class="row small" style="gap:6px"><input type="checkbox" id="spShow"${spPref.show?' checked':''} style="width:20px;height:20px"> Show what to say</label></span>
-      <span class="row"><button class="link" id="spSkip">Skip</button><button class="btn pri" id="spNext"${it.best==null?' disabled':''}>Next</button></span></div>
-  </div>`;
+  const G=sp.groups[sp.g],N=sp.groups.length;
+  const head=`<div class="row" style="justify-content:space-between"><div><p class="small mute">${isB?'Box':'Set'} ${sp.g+1} of ${N}</p><h2>${esc(G.title)}</h2></div>
+    <span class="row"><button class="link" id="spPrevG"${sp.g?'':' disabled'}>← Last</button><button class="link" id="spSkipG">Skip →</button></span></div>
+    <div class="prog"><i style="width:${sp.g/N*100}%"></i></div>`;
+  if(sp.phase==='study'){
+    el.innerHTML=`<div class="stage">${bar}${head}
+      <div class="card"><p class="mute small" style="margin-bottom:12px">Look over all ${G.lines.length}. When you press Ready they disappear and you say them from memory.</p>
+      <div class="slist">${G.lines.map((l,i)=>`<div class="sl"><span class="n">${i+1}</span><div>${l.cue?`<p class="en">${esc(l.cue)}</p>`:''}<p class="es">${esc(l.say)}</p>${l.en?`<p class="en">= ${esc(l.en)}</p>`:''}</div><button class="btn sm" data-hear="${i}" aria-label="Hear sentence ${i+1}">${spkSvg}</button></div>`).join('')}</div></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn pri" id="spReady" style="min-width:140px">Ready</button></div></div>`;
+    return;
+  }
+  if(sp.phase==='recite'){
+    el.innerHTML=`<div class="stage">${bar}${head}
+      <div class="card" style="text-align:center">
+        <div class="slist" style="text-align:left">${G.lines.map((l,i)=>`<div class="sl"><span class="n">${i+1}</span><div>${l.cue?`<p class="es">${esc(l.cue)}</p>`:'<div class="blank"></div>'}</div><span></span></div>`).join('')}</div>
+        <div style="margin-top:22px"><button class="mic${sp.listening?' on':''}" id="spMic" aria-label="${sp.listening?'Stop, I\'m done':'Start speaking'}">${micSvg}</button>
+        <p class="small mute" style="margin-top:10px" aria-live="polite">${sp.listening?`Listening… say all ${G.lines.length} in order, then tap the mic`:sp.err?esc(sp.err):`Tap the mic and say all ${G.lines.length} from memory, in order`}</p>
+        ${sp.heard||sp.interim?`<p class="small" style="margin-top:8px">“${esc((sp.heard+' '+sp.interim).trim())}”</p>`:''}</div></div>
+      <div class="row" style="justify-content:space-between"><button class="link" id="spBack">Back to studying</button>${sp.listening?'<button class="btn pri" id="spDone">I\'m done</button>':''}</div></div>`;
+    return;
+  }
+  const R=sp.res,full=R.every(l=>pass(l)),bad=R.filter(l=>!pass(l)).length;
+  el.innerHTML=`<div class="stage">${bar}${head}
+    <div class="banner ${full?'g':'b'}">${full?'Full credit ✓ Every sentence came through clearly.':`Not full credit yet: ${bad} sentence${bad===1?' needs':'s need'} work. Check the tips, then try again.`}</div>
+    <div class="slist">${G.lines.map((l,i)=>{const r=R[i];return`<div class="sl ${pass(r)?'ok':'bad'}"><span class="n">${i+1}</span><div>
+      <div class="words">${r.words.map(x=>`<span class="${tone(Math.round(x.v*100))}">${esc(x.w)}</span>`).join('')}</div>
+      <p class="small mute" style="margin-top:6px">Heard: “${esc(r.heard||'nothing')}”</p>
+      ${r.fixes.length?`<ul class="fixes">${r.fixes.map(f=>`<li><button class="link" data-say="${esc(f.w)}">${esc(f.w)}</button>${f.h?` sounded like “${esc(f.h)}”.`:'.'} ${esc(f.tip)}</li>`).join('')}</ul>`:''}
+    </div><div style="text-align:right"><b class="score ${pass(r)?"g":tone(Math.min(r.score,FULL-1))}" style="font-size:26px">${r.score}%</b><br><button class="btn sm" data-hear="${i}" aria-label="Hear sentence ${i+1}" style="margin-top:6px">${spkSvg}</button></div></div>`}).join('')}</div>
+    <div class="row" style="justify-content:space-between"><button class="btn" id="spRetry">Study it again</button><button class="btn pri" id="spNextG">${sp.g+1<N?'Next box →':'See results'}</button></div></div>`;
 }
 function hear(t){
   if(!window.speechSynthesis)return toast("This browser can't read words out loud");
@@ -605,33 +669,38 @@ function hear(t){
 }
 function listen(){
   if(sp.listening){rec?.stop();return}
-  const it=sp.items[sp.i],targets=targetsOf(sayOf(it.c));
-  rec=new SR();rec.lang=spLangNow();rec.interimResults=false;rec.maxAlternatives=5;rec.continuous=false;
-  let got=false;
-  rec.onresult=e=>{got=true;
-    let best=null;for(const a of e.results[0])for(const t of targets){const r=scoreIt(t,a.transcript);if(!best||r.score>best.score)best={...r,heard:a.transcript}}
-    if(it.best==null){logIt();save()}
-    it.words=best.words;it.heard=best.heard;it.last=best.score;it.best=Math.max(it.best??0,best.score)};
+  rec=new SR();rec.lang=spLangNow();rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
+  sp.heard='';sp.interim='';
+  rec.onresult=e=>{let fin='',mid='';for(let i=0;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)fin+=' '+r[0].transcript;else mid+=' '+r[0].transcript}
+    sp.heard=fin.trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
   rec.onerror=e=>{sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'Allow the microphone for this site, then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found.':e.error==='network'?'Speech scoring needs an internet connection.':e.error==='aborted'?'':'Something went wrong ('+e.error+').'};
-  rec.onend=()=>{sp.listening=false;if(!got&&!sp.err)sp.err="Didn't catch that. Try again.";if(!$('#speak').hidden)renderSpeak()};
+  rec.onend=()=>{sp.listening=false;rec=null;const said=(sp.heard+' '+sp.interim).trim();
+    if(said){sp.res=gradeAll(sp.groups[sp.g].lines,said);sp.done[sp.g]=sp.res;sp.phase='result';sp.err='';logIt();save()}
+    else if(!sp.err)sp.err="Didn't catch that. Tap the mic and try again.";
+    if(!$('#speak').hidden)renderSpeak()};
   sp.err='';window.speechSynthesis?.cancel();
   try{rec.start();sp.listening=true}catch(e){sp.err='Could not start the microphone.'}
   renderSpeak();
 }
-const spStop=()=>{if(rec){rec.onend=null;rec.abort();rec=null}if(sp){sp.listening=false;sp.err=''}};
+const spStop=()=>{if(rec){rec.onend=null;rec.abort();rec=null}if(sp){sp.listening=false;sp.err='';sp.heard='';sp.interim=''}};
+const spGo=g=>{spStop();sp.g=g;sp.phase='study';sp.res=null;renderSpeak();scrollTo({top:0})};
 $('#speak').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.go){spStop();show(b.dataset.go)}
+  else if(b.dataset.hear!=null)hear(sp.groups[sp.g].lines[+b.dataset.hear].say);
+  else if(b.dataset.say)hear(b.dataset.say);
+  else if(b.id==='spReady'){spStop();sp.phase='recite';renderSpeak()}
   else if(b.id==='spMic')listen();
-  else if(b.id==='spHear')hear(sayOf(sp.items[sp.i].c));
-  else if(b.id==='spNext'||b.id==='spSkip'){spStop();sp.i++;renderSpeak()}
+  else if(b.id==='spDone')rec?.stop();
+  else if(b.id==='spBack'||b.id==='spRetry')spGo(sp.g);
+  else if(b.id==='spNextG'||b.id==='spSkipG')spGo(sp.g+1);
+  else if(b.id==='spPrevG')spGo(Math.max(0,sp.g-1));
   else if(b.id==='spAgain')startSpeak();
 });
 $('#speak').addEventListener('change',e=>{
   if(e.target.id==='spDeck'){spStop();spBoard=e.target.value==='__board';if(!spBoard)cur=e.target.value;startSpeak()}
-  if(e.target.id==='spLang'){spStop();spPref.lang=e.target.value;spSave();renderSpeak()}
+  if(e.target.id==='spLang'){spStop();spPref.lang=e.target.value;spSave();startSpeak()}
   if(e.target.id==='spSide'){spStop();if(sp.d)spPref.sides[sp.d.id]=e.target.value;spSave();startSpeak()}
-  if(e.target.id==='spShow'){spPref.show=e.target.checked;spSave();renderSpeak()}
 });
 
 /* decks / edit */
