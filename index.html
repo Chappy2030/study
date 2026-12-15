@@ -640,6 +640,8 @@ function examDialog(x){
     sb.from('study_finals').delete().eq('id',x.id).then(({error})=>{if(error)toast('Not deleted. '+friendly(error));else{toast('Final deleted');loadFinals()}})})});
 }
 $('#finals').addEventListener('click',e=>{
+  const a=e.target.closest('a.boardlink');
+  if(a){e.preventDefault();const w=window.open(a.href,'_blank');if(w)w.opener=null;else location.href=a.href;return}
   const b=e.target.closest('button');if(!b)return;
   const x=finals.find(y=>y.id===(b.dataset.cram||b.dataset.xq||b.dataset.xe||b.dataset.xadd));
   if(b.dataset.sub!=null){mySubject=b.dataset.sub||null;renderFinals()}
