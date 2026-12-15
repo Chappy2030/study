@@ -77,6 +77,16 @@ main section[hidden]{display:none}
 .opts button.ok{border-color:var(--green);background:#e8f7f0}
 .opts button.no{border-color:var(--red);background:#fdecf1}
 .done{text-align:center;padding:40px 20px}
+/* speak */
+.mic{width:96px;height:96px;border-radius:50%;border:0;background:linear-gradient(180deg,#3d78ff,var(--blue));color:#fff;display:grid;place-items:center;margin:0 auto;cursor:pointer;box-shadow:0 10px 26px #1f5eff4d}
+.mic svg{width:38px;height:38px}
+.mic.on{background:linear-gradient(180deg,#ff5b85,var(--red));animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #f43f6e66}70%{box-shadow:0 0 0 22px #f43f6e00}100%{box-shadow:0 0 0 0 #f43f6e00}}
+.score{font:600 54px/1 var(--serif)}
+.score.g{color:var(--green)}.score.m{color:var(--amber)}.score.b{color:var(--red)}
+.words{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.words span{padding:4px 10px;border-radius:99px;font-weight:600;font-size:18px}
+.words .g{background:#e8f7f0;color:#0b7a50}.words .m{background:#fef3dc;color:#a15c00}.words .b{background:#fdecf1;color:#c01e4b}
 
 /* edit */
 .ed{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px}
@@ -150,6 +160,7 @@ footer{padding-bottom:40px}
     <button data-v="today">Today</button>
     <button data-v="review">Review</button>
     <button data-v="quiz">Quiz</button>
+    <button data-v="speak">Speak</button>
     <button data-v="decks">Decks</button>
     <button data-v="finals">Finals</button>
     <button data-v="focus">Focus</button>
@@ -164,6 +175,7 @@ footer{padding-bottom:40px}
   <section id="today"></section>
   <section id="review" hidden></section>
   <section id="quiz" hidden></section>
+  <section id="speak" hidden></section>
   <section id="decks" hidden></section>
   <section id="finals" hidden></section>
   <section id="admin" hidden></section>
@@ -275,14 +287,16 @@ const logIt=()=>{const k=dkey();S.log[k]=(S.log[k]||0)+1};
 const streak=()=>{let n=0;const d=new Date();if(!S.log[dkey(d)])d.setDate(d.getDate()-1);while(S.log[dkey(d)]){n++;d.setDate(d.getDate()-1)}return n};
 
 /* views */
-const views=['today','review','quiz','decks','finals','focus','admin'];
+const views=['today','review','quiz','speak','decks','finals','focus','admin'];
 const show=v=>{
   if(!views.includes(v)||(v==='admin'&&!admin?.active))v='today';
+  if(v!=='speak')try{spStop()}catch(e){}
   views.forEach(x=>$('#'+x).hidden=x!==v);
   document.querySelectorAll('nav button').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   if(v==='today')renderToday();
   if(v==='review')startReview();
   if(v==='quiz')startQuiz();
+  if(v==='speak')startSpeak();
   if(v==='decks')renderDecks();
   if(v==='finals')renderFinals();
   if(v==='admin')renderAdmin();
@@ -308,6 +322,7 @@ function renderToday(){
       <div class="row" style="margin-top:16px">
         <button class="btn pri" data-go="review"${due?'':' disabled'}>Start review</button>
         <button class="btn" data-go="quiz">Quiz me</button>
+        <button class="btn" data-go="speak">Speak</button>
         <button class="btn" data-go="focus">Focus timer</button>
       </div>
       <div class="stats">
@@ -456,6 +471,111 @@ addEventListener('keydown',e=>{
   const it=qz.items[qz.i];if(!it)return;
   if(it.pick==null&&'1234'.includes(e.key)&&e.key&&it.opts[+e.key-1]!=null){$(`#quiz [data-o="${+e.key-1}"]`).click()}
   else if(it.pick!=null&&e.key==='Enter'){qz.i++;renderQuiz()}
+});
+
+/* speak: say the card out loud, scored with the browser's speech recognition */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const LANGS=[['es-MX','Spanish'],['en-US','English'],['fr-FR','French'],['de-DE','German'],['it-IT','Italian']];
+let sp=null,rec=null;
+const spPref=(()=>{try{return JSON.parse(localStorage.getItem('study.speak'))||{}}catch(e){return{}}})();
+spPref.lang??='es-MX';spPref.sides??={};delete spPref.side;spPref.show??=true;
+const spSave=()=>{try{localStorage.setItem('study.speak',JSON.stringify(spPref))}catch(e){}};
+const norm=t=>String(t).toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N}\s']/gu,' ').replace(/\s+/g,' ').trim();
+const bare=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'');
+/* edit distance; a letter that only differs by its accent costs half */
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;const r=[...Array(n+1).keys()];for(let i=1;i<=m;i++){let p=r[0];r[0]=i;for(let j=1;j<=n;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,p+(a[i-1]===b[j-1]?0:bare(a[i-1])===bare(b[j-1])?.5:1));p=t}}return r[n]}
+const simW=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length,1);
+/* score what was heard against the target: a match for each word, then overall */
+function scoreIt(target,heard){
+  const T=norm(target),H=norm(heard),tw=T.split(' ').filter(Boolean),hw=H.split(' ').filter(Boolean),used=new Set();
+  const words=tw.map(w=>{let best=0,bi=-1;hw.forEach((h,i)=>{if(used.has(i))return;const v=simW(w,h);if(v>best){best=v;bi=i}});if(best>=.5)used.add(bi);return{w,v:best}});
+  const extra=hw.length-used.size,per=words.reduce((n,x)=>n+x.v,0)/Math.max(words.length,1);
+  return{words,score:Math.max(0,Math.round(100*Math.max(simW(T,H),per-extra*.08)))};
+}
+/* a card side can hold choices like "hola / buenos días" */
+const targetsOf=t=>{const l=String(t).split(/\s*[\/;]\s*/).filter(x=>norm(x));return l.length?l:[String(t)]};
+/* which side to say: remembered per deck, else the side with fewer English words */
+const EN=new Set('the a an to is are of and or in on it you i my your he she we they this that what how for with'.split(' '));
+const enCount=t=>norm(t).split(' ').filter(w=>EN.has(w)).length;
+const sideOf=d=>{if(!d)return 'a';if(spPref.sides[d.id])return spPref.sides[d.id];const n=d.cards.reduce((n,c)=>n+enCount(c.a)-enCount(c.q),0),en=spPref.lang.startsWith('en');return (n>0)===en?'a':'q'};
+const sayOf=c=>sideOf(sp.d)==='a'?c.a:c.q,cueOf=c=>sideOf(sp.d)==='a'?c.q:c.a;
+function startSpeak(){
+  const d=deckById(cur)||S.decks[0];if(d)cur=d.id;
+  sp={d,items:d?[...d.cards].sort(()=>Math.random()-.5).slice(0,10).map(c=>({c,best:null})):[],i:0,listening:false,err:''};
+  renderSpeak();
+}
+const tone=n=>n>=85?'g':n>=60?'m':'b';
+const micSvg='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>';
+function renderSpeak(){
+  const el=$('#speak');
+  const bar=`<div class="row" style="justify-content:space-between">${S.decks.length?deckPicker('spDeck'):''}<span class="row">
+    <label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label></span></div>`;
+  const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
+  if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study in Chrome, Edge or Safari to practice out loud.");return}
+  if(!isSecureContext){el.innerHTML=msg("The microphone only works on a secure page. Use <b>https://study.chappy.fish</b> once it's ready.");return}
+  if(!sp.items.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
+  if(sp.i>=sp.items.length){
+    const done=sp.items.filter(x=>x.best!=null),avg=done.length?Math.round(done.reduce((n,x)=>n+x.best,0)/done.length):0,low=done.filter(x=>x.best<85);
+    el.innerHTML=`<div class="stage"><div class="card done"><p class="mute">${esc(sp.d.name)} · pronunciation</p>
+    ${done.length?`<p class="score ${tone(avg)}" style="margin-top:8px">${avg}%</p><p style="margin-top:8px">${avg>=85?'Sounding great.':avg>=60?'Good start. Practice the ones below again.':'Keep at it. Tap Hear it first, then copy the sound.'}</p>`:'<p style="margin-top:8px">You skipped every card.</p>'}
+    ${low.length?`<div style="text-align:left;margin-top:18px;display:grid;gap:8px">${low.map(x=>`<div class="ci" style="grid-template-columns:minmax(0,1fr) auto"><p>${esc(sayOf(x.c))}</p><b style="color:var(--${x.best>=60?'amber':'red'})">${x.best}%</b></div>`).join('')}</div>`:''}
+    <div class="row" style="justify-content:center;margin-top:18px"><button class="btn pri" id="spAgain">Practice again</button><button class="btn" data-go="today">Done</button></div></div></div>`;
+    return;
+  }
+  const it=sp.items[sp.i],showSay=spPref.show||it.best!=null;
+  el.innerHTML=`<div class="stage">${bar}
+    <div class="prog"><i style="width:${sp.i/sp.items.length*100}%"></i></div>
+    <div class="card flash" style="cursor:default;min-height:340px"><span class="tag">Card ${sp.i+1} of ${sp.items.length}</span>
+      <div style="width:100%">
+        <p class="mute">${esc(cueOf(it.c))}</p>
+        <div class="q" style="margin-top:6px">${showSay?esc(sayOf(it.c)):'<span class="mute">Say it from memory</span>'}</div>
+        <div style="margin-top:22px"><button class="mic${sp.listening?' on':''}" id="spMic" aria-label="${sp.listening?'Stop listening':'Start speaking'}">${micSvg}</button>
+        <p class="small mute" style="margin-top:10px" aria-live="polite">${sp.listening?'Listening… say it now':sp.err?esc(sp.err):it.best==null?'Tap the mic and say it out loud':'Tap the mic to try again'}</p></div>
+        ${it.words?`<div style="margin-top:14px"><p class="score ${tone(it.last)}">${it.last}%</p>${it.best!==it.last?`<p class="small mute" style="margin-top:4px">Best: ${it.best}%</p>`:''}
+          <div class="words">${it.words.map(x=>`<span class="${tone(Math.round(x.v*100))}">${esc(x.w)}</span>`).join('')}</div>
+          <p class="small mute" style="margin-top:10px">Heard: “${esc(it.heard||'…')}”</p></div>`:''}
+      </div></div>
+    <div class="row" style="justify-content:space-between">
+      <span class="row"><button class="btn" id="spHear">Hear it</button><label class="row small" style="gap:6px"><input type="checkbox" id="spShow"${spPref.show?' checked':''} style="width:20px;height:20px"> Show what to say</label></span>
+      <span class="row"><button class="link" id="spSkip">Skip</button><button class="btn pri" id="spNext"${it.best==null?' disabled':''}>Next</button></span></div>
+  </div>`;
+}
+function hear(t){
+  if(!window.speechSynthesis)return toast("This browser can't read words out loud");
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=spPref.lang;u.rate=.85;
+  const vs=speechSynthesis.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===spPref.lang)||vs.find(v=>v.lang.startsWith(spPref.lang.slice(0,2)));if(v)u.voice=v;
+  speechSynthesis.speak(u);
+}
+function listen(){
+  if(sp.listening){rec?.stop();return}
+  const it=sp.items[sp.i],targets=targetsOf(sayOf(it.c));
+  rec=new SR();rec.lang=spPref.lang;rec.interimResults=false;rec.maxAlternatives=5;rec.continuous=false;
+  let got=false;
+  rec.onresult=e=>{got=true;
+    let best=null;for(const a of e.results[0])for(const t of targets){const r=scoreIt(t,a.transcript);if(!best||r.score>best.score)best={...r,heard:a.transcript}}
+    if(it.best==null){logIt();save()}
+    it.words=best.words;it.heard=best.heard;it.last=best.score;it.best=Math.max(it.best??0,best.score)};
+  rec.onerror=e=>{sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'Allow the microphone for this site, then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found.':e.error==='network'?'Speech scoring needs an internet connection.':e.error==='aborted'?'':'Something went wrong ('+e.error+').'};
+  rec.onend=()=>{sp.listening=false;if(!got&&!sp.err)sp.err="Didn't catch that. Try again.";if(!$('#speak').hidden)renderSpeak()};
+  sp.err='';window.speechSynthesis?.cancel();
+  try{rec.start();sp.listening=true}catch(e){sp.err='Could not start the microphone.'}
+  renderSpeak();
+}
+const spStop=()=>{if(rec){rec.onend=null;rec.abort();rec=null}if(sp){sp.listening=false;sp.err=''}};
+$('#speak').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){spStop();show(b.dataset.go)}
+  else if(b.id==='spMic')listen();
+  else if(b.id==='spHear')hear(sayOf(sp.items[sp.i].c));
+  else if(b.id==='spNext'||b.id==='spSkip'){spStop();sp.i++;renderSpeak()}
+  else if(b.id==='spAgain')startSpeak();
+});
+$('#speak').addEventListener('change',e=>{
+  if(e.target.id==='spDeck'){spStop();cur=e.target.value;startSpeak()}
+  if(e.target.id==='spLang'){spStop();spPref.lang=e.target.value;spSave();renderSpeak()}
+  if(e.target.id==='spSide'){spStop();if(sp.d)spPref.sides[sp.d.id]=e.target.value;spSave();startSpeak()}
+  if(e.target.id==='spShow'){spPref.show=e.target.checked;spSave();renderSpeak()}
 });
 
 /* decks / edit */
