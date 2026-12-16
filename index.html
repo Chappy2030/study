@@ -823,7 +823,6 @@ function bestVoice(lang){const base=lang.slice(0,2),vs=speechSynthesis.getVoices
 function sayIt(t,lang){
   if(!window.speechSynthesis)return toast("This browser can't read words out loud");
   t=String(t).split(/\s+=\s+/)[0].replace(/_{2,}|…/g,' ').replace(/\s+/g,' ').trim();if(!t)return;
-  if(IOS)iosRec=null; // iPhone: after the page plays speech, the old listener can't hear; the next mic tap gets a new one
   const go=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=bestVoice(lang);
     u.lang=v?v.lang.replace('_','-'):lang;if(v)u.voice=v;u.rate=.92;u.pitch=1;speechSynthesis.speak(u);
     if(!v&&lang.startsWith('es')&&!sayIt.warned){sayIt.warned=1;toast('No Spanish voice on this device, so it may sound English. Add one in your phone\'s settings.')}};
@@ -835,9 +834,8 @@ function sayIt(t,lang){
 let recDog=0;
 function recFinish(r){
   if(rec!==r)return;
-  clearTimeout(recDog);clearTimeout(r._w);rec=null;sp.listening=false;try{r.onresult=r.onerror=r.onend=r.onaudiostart=null;if(!IOS)r.abort()}catch(e){}
+  clearTimeout(recDog);clearTimeout(r._w);rec=null;sp.listening=false;try{r.onresult=r.onerror=r.onend=r.onaudiostart=null;r.abort()}catch(e){}
   const said=(sp.heard+' '+sp.interim).trim();
-  if(IOS&&!said&&r===iosRec)iosRec=null; // heard nothing: don't trust this listener again
   if(!(r instanceof LocalSR)){if(said)srMiss=0;else if(!sp.blocked&&(sp.netErr||(!hasSRService&&++srMiss>=2))&&goLocal())sp.err='This browser\'s own listening isn\'t working, so Study Thing switched to its built-in speech model. Tap the mic and try again (the first time downloads it, about 75 MB).'}
   sp.netErr=sp.blocked=false;
   if(said){sp.res=gradeAll(sp.groups[sp.g].lines,said);sp.done[sp.g]=sp.res;sp.phase='result';sp.err='';logIt();save()}
@@ -847,24 +845,30 @@ function recFinish(r){
 function recHalt(){ // ask the browser to stop; if it hasn't ended in 1.5 s, finish anyway
   const r=rec;sp.stopping=true;if(!r){sp.listening=false;renderSpeak();return}
   try{r.stop()}catch(e){}
-  clearTimeout(recDog);recDog=setTimeout(()=>recFinish(r),r.slow?180000:1500); // the in-browser model needs time (and a first download)
+  clearTimeout(recDog);recDog=setTimeout(()=>recFinish(r),r.slow?180000:IOS?3000:1500); // the in-browser model needs time (and a first download); iPhone is slow to finish
 }
 function listen(){
   if(sp.listening&&rec){recHalt();return}
   sp.listening=false;sp.heard='';sp.interim='';sp.err='';sp.base='';sp.stopping=false;
   if(sp.take){URL.revokeObjectURL(sp.take);sp.take=null}
   window.speechSynthesis?.cancel();
-  recStart();
-  if(sp.listening){clearTimeout(recDog);recDog=setTimeout(()=>{if(rec)recHalt()},120000)}
-  renderSpeak();
+  const go=()=>{recStart();if(sp.listening){clearTimeout(recDog);recDog=setTimeout(()=>{if(rec)recHalt()},120000)}renderSpeak()};
+  // iPhone: a new session can't start while the last one is still shutting down, which made the mic work once
+  // and then never again. Shut every old one down and wait (up to 1.5 s) until it has really ended.
+  const old=[...openRecs];
+  if(!old.length)return go();
+  old.forEach(o=>{try{o.abort()}catch(e){}});
+  sp.listening=true;sp.err='';renderSpeak();srNote('Getting the mic ready…');
+  let n=0;const done=()=>{if(n++)return;clearTimeout(tm);if(sp.listening&&!rec)go()};
+  const tm=setTimeout(done,1500);Promise.all(old.map(o=>o._gone)).then(()=>setTimeout(done,150));
 }
+/* every recognizer that has started and not ended yet; its "end" is watched apart from onend, which gets cleared */
+const openRecs=new Set();
 /* One recognizer session. Browsers end a session by themselves after a pause, which used to cut you off
    mid-list; now a session that ends before you tap "I'm done" starts again and keeps what was heard so far. */
-/* iPhone: a second recognizer object often never hears anything, so one is made and reused. Each session gets
-   a number t, and events from an earlier session of the same object are ignored. */
-let iosRec=null;
 function recStart(){
-  const r=IOS&&SRX===SR?(iosRec||=new SRX()):new SRX(),t=r._t=(r._t||0)+1;rec=r;r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+  const r=new SRX(),t=r._t=1;rec=r;
+  if(r.addEventListener&&!(r instanceof LocalSR)){openRecs.add(r);r._gone=new Promise(ok=>r.addEventListener('end',()=>{openRecs.delete(r);ok()},{once:true}))}r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
   r.onresult=e=>{if(rec!==r||r._t!==t)return;clearTimeout(r._w);let fin='',mid='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
     sp.heard=(sp.base+' '+fin).trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
   r.onerror=e=>{if(rec!==r||r._t!==t)return;if(e.error==='no-speech'&&(sp.base||sp.heard))return;sp.netErr=e.error==='network';sp.blocked=e.error==='not-allowed';sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':e.error==='local-failed'?'Could not load the speech model. Check your internet connection and tap the mic to try again.':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
@@ -877,9 +881,9 @@ function recStart(){
     recFinish(r)};
   // iPhone: if the mic never starts (it can get stuck after the page plays sound), use a fresh recognizer next tap
   if(IOS&&SRX===SR){r.onaudiostart=()=>{if(r._t===t)clearTimeout(r._w)};clearTimeout(r._w);
-    r._w=setTimeout(()=>{if(rec===r&&r._t===t&&!sp.heard){iosRec=null;try{r.abort()}catch(e){}sp.err='The microphone didn\'t start. Tap the mic again. If it keeps happening, reload the page.';recFinish(r)}},4000)}
+    r._w=setTimeout(()=>{if(rec===r&&r._t===t&&!sp.heard){try{r.abort()}catch(e){}sp.err='The microphone didn\'t start. Tap the mic again. If it keeps happening, reload the page.';recFinish(r)}},4000)}
   try{r.start();sp.listening=true}
-  catch(e){rec=null;sp.listening=false;iosRec=null;sp.err='Could not start the microphone. Wait a second and tap it again.'}
+  catch(e){rec=null;sp.listening=false;openRecs.delete(r);sp.err='Could not start the microphone. Wait a second and tap it again.'}
 }
 const spStop=()=>{clearTimeout(recDog);if(rec){const r=rec;rec=null;try{r.onresult=r.onerror=r.onend=null;r.abort()}catch(e){}}if(sp){sp.listening=false;sp.err='';sp.heard='';sp.interim=''}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)recHalt()});
