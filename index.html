@@ -596,6 +596,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const srNote=m=>{const p=$('#speak [aria-live]');if(p)p.textContent=m;else toast(m)};
 let asrP=null;
 const loadAsr=()=>asrP||=(async()=>{
+  try{sessionStorage.setItem('study.asrLoading','1')}catch(e){}
   const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
   const seen={};let last=0;
   // the graphics card (WebGPU) is several times faster than the processor; fall back if the browser won't give it
@@ -606,7 +607,8 @@ const loadAsr=()=>asrP||=(async()=>{
   const M='onnx-community/whisper-base';
   if(navigator.gpu)try{if(await navigator.gpu.requestAdapter())return await T.pipeline('automatic-speech-recognition',M,opt(true))}catch(e){}
   return T.pipeline('automatic-speech-recognition',M,opt(false));
-})().catch(e=>{asrP=null;throw e});
+})().then(p=>{try{sessionStorage.removeItem('study.asrLoading');localStorage.removeItem('study.asrCrashes')}catch(e){}return p},
+  e=>{try{sessionStorage.removeItem('study.asrLoading')}catch(x){}asrP=null;throw e});
 const WLANG={es:'spanish',en:'english',fr:'french',de:'german',it:'italian'};
 const rmsOf=a=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/(a.length||1))};
 const joinPcm=L=>{const o=new Float32Array(L.reduce((n,a)=>n+a.length,0));let i=0;for(const a of L){o.set(a,i);i+=a.length}return o};
@@ -647,7 +649,16 @@ class LocalSR{
 }
 const NO_SR_SERVICE=window.opr||/\bOPR\/|\bOPX\//.test(navigator.userAgent)?(/\bOPX\/|GX/i.test(navigator.userAgent)?'Opera GX':'Opera'):navigator.brave?'Brave':/\bVivaldi\//.test(navigator.userAgent)?'Vivaldi':'';
 const hasSRService=(navigator.userAgentData?.brands||[]).some(b=>/^(Google Chrome|Microsoft Edge)$/.test(b.brand))||(!navigator.userAgentData&&/Safari\//.test(navigator.userAgent)&&!/Chrom|OPR\//.test(navigator.userAgent));
-const canLocal=!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia);
+// iPhone and iPad: every browser there is Safari underneath with Apple's speech service, and the 75 MB model
+// runs the tab out of memory ("A problem repeatedly occurred"), so the model is never used there.
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// if the page died while the model was loading last time, don't try it again on this device
+// (twice in a row, so leaving the page mid-download once doesn't count)
+let asrCrashed=false;try{let n=+localStorage.getItem('study.asrCrashes')||0;
+  if(sessionStorage.getItem('study.asrLoading')){n++;localStorage.setItem('study.asrCrashes',n);sessionStorage.removeItem('study.asrLoading')}
+  asrCrashed=n>=2}catch(e){}
+const canLocal=!IOS&&!asrCrashed&&!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia);
+if(!canLocal)try{localStorage.removeItem('study.localsr')}catch(e){}
 // If the browser's own listening fails like it does without a speech service (network error, or it ends twice
 // in a row without hearing a word), switch to the in-browser model for good on this device.
 let SRX=(!SR||NO_SR_SERVICE||localStorage.getItem('study.localsr'))&&canLocal?LocalSR:SR,srMiss=0;
@@ -853,7 +864,8 @@ function recStart(){
     sp.heard=(sp.base+' '+fin).trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
   r.onerror=e=>{if(rec!==r)return;if(e.error==='no-speech'&&(sp.base||sp.heard))return;sp.netErr=e.error==='network';sp.blocked=e.error==='not-allowed';sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':e.error==='local-failed'?'Could not load the speech model. Check your internet connection and tap the mic to try again.':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
   r.onend=()=>{
-    if(rec===r&&sp.listening&&!sp.stopping&&!sp.err&&!(r instanceof LocalSR)){
+    // not on iPhone: there each new start asks for the microphone again
+    if(rec===r&&sp.listening&&!sp.stopping&&!sp.err&&!IOS&&!(r instanceof LocalSR)){
       sp.base=(sp.heard+' '+sp.interim).trim();sp.interim='';r.onresult=r.onerror=r.onend=null;
       recStart();if(rec&&rec!==r)return;
       rec=r;sp.listening=true} // couldn't start again: grade what was heard
