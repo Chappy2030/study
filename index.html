@@ -715,7 +715,23 @@ function tipFor(w,h){
   return 'Keep the vowels short and pure: a “ah”, e “eh”, i “ee”, o “oh”, u “oo”.';
 }
 /* split everything that was heard into one piece per sentence, in order, to get the best total score */
+/* Speech recognition writes numbers as digits ("42", "8:50"), but the sentences spell them out, so in Spanish
+   both sides get their digits spelled out before grading: 42 → cuarenta y dos, 8:50 → ocho y cincuenta. */
+const UNI=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciséis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidós','veintitrés','veinticuatro','veinticinco','veintiséis','veintisiete','veintiocho','veintinueve'];
+const DEC=['','','','treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
+const CEN=['','ciento','doscientos','trescientos','cuatrocientos','quinientos','seiscientos','setecientos','ochocientos','novecientos'];
+function numEs(n){if(n<30)return UNI[n];if(n<100)return DEC[Math.floor(n/10)]+(n%10?' y '+UNI[n%10]:'');if(n===100)return 'cien';
+  if(n<1000)return CEN[Math.floor(n/100)]+(n%100?' '+numEs(n%100):'');if(n<1e6)return (n<2000?'mil':numEs(Math.floor(n/1000))+' mil')+(n%1000?' '+numEs(n%1000):'');return String(n)}
+function spellNums(t,all){
+  t=String(t).replace(/\b(\d{1,2})[:.](\d{2})\b/g,(m,h,mm)=>{h=+h;mm=+mm;if(h>24||mm>59)return m;
+    return (h%12===1?'una':numEs(h))+(mm?' y '+(mm===15&&/cuarto/.test(all)?'cuarto':mm===30&&/media/.test(all)?'media':numEs(mm)):'')});
+  return t.replace(/\d+/g,(m,off,s)=>{const n=+m;if(n>999999)return m;let w=numEs(n);
+    const after=s.slice(off+m.length).trim().toLowerCase(),before=s.slice(0,off).trim().toLowerCase();
+    if(/^a[ñn]os?\b/.test(after))w=w.replace(/veintiuno$/,'veintiún').replace(/uno$/,'un'); // un año, veintiún años
+    else if(n===1&&/\b(la|las|una)$/.test(before))w='una'; // a la una
+    return ` ${w} `})}
 function gradeAll(lines,heard){
+  if(spLangNow().startsWith('es')){const all=lines.map(l=>l.say).join(' ');heard=spellNums(heard,all);lines=lines.map(l=>({...l,say:spellNums(l.say,all)}))}
   const hw=norm(heard).split(' ').filter(Boolean),k=lines.length,n=hw.length;
   const dp=Array.from({length:k+1},()=>Array(n+1).fill(-1)),from=Array.from({length:k+1},()=>Array(n+1).fill(0));
   dp[0].fill(0);
