@@ -314,13 +314,19 @@ function drawFill(n){const picks=B.fill[n]||[];
       if(typeof p==='string')return `<span${/^[.,!?]$/.test(p)?' class="pun"':''}>${esc(p)}</span>`;
       if(p.t)return `<span data-t class="${p.cls||''}"></span>`;
       const k=i++,v=pk[k]||'';
-      return `<span class="bl" data-k="${k}">${p.pre?`<span>${esc(p.pre)}</span> `:''}<select data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.o.map(o=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc((LABEL[o]||o)+(EN[o]?` (${EN[o]})`:''))}</option>`).join('')}</select></span>`}).join('')}</div>`}).join('');
+      return `<span class="bl" data-k="${k}">${p.pre?`<span>${esc(p.pre)}</span> `:''}<select data-b="${k}" aria-label="Sentence ${l+1}, blank ${k+1}"><option value="">______</option>${p.o.map(o=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc(LABEL[o]||o)}</option>`).join('')}</select></span>`}).join('')}</div>`}).join('');
   fillEl.querySelectorAll('.ln').forEach(syncLine)}
 function syncLine(ln){const n=cur,l=+ln.dataset.l,pick=[...ln.querySelectorAll('select')].map(s=>s.value);
   blanks(n,l).forEach((b,k)=>{ln.querySelector(`.bl[data-k="${k}"]`).hidden=!shown(b,pick)});
   const t=partsOf(n,l).filter(p=>p.t);ln.querySelectorAll('[data-t]').forEach((s,j)=>s.textContent=t[j].t(pick));
   ln.classList.toggle('ok',lineDone(n,pick,l))}
-fillEl.addEventListener('change',e=>{const ln=e.target.closest('.ln');if(ln)syncLine(ln)});
+// English shows only in the open list: the chosen word in the sentence stays Spanish
+const label=o=>(LABEL[o]||o)+(EN[o]?` (${EN[o]})`:'');
+const withEn=s=>{for(const o of s.options)if(o.value)o.textContent=label(o.value)};
+const noEn=s=>{const o=s.selectedOptions[0];if(o&&o.value)o.textContent=LABEL[o.value]||o.value};
+['pointerdown','keydown'].forEach(ev=>fillEl.addEventListener(ev,e=>{if(e.target.tagName==='SELECT')withEn(e.target)}));
+fillEl.addEventListener('focusout',e=>{if(e.target.tagName==='SELECT')noEn(e.target)});
+fillEl.addEventListener('change',e=>{const ln=e.target.closest('.ln');if(ln)syncLine(ln);if(e.target.tagName==='SELECT'){withEn(e.target);noEn(e.target)}});
 function openWrite(n){cur=n;$('#wTitle').textContent=TILES[n][0];$('#wPrompt').textContent=TILES[n][2];
   const f=!!FILL[n];fillEl.hidden=!f;$('#wEd').hidden=f;
   if(f)drawFill(n);else{ta.value=B.ans[n]||'';len()}
