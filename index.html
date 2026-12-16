@@ -589,6 +589,8 @@ addEventListener('keydown',e=>{if($('#board').hidden||e.target.matches?.('input,
 
 /* speak: say the card out loud, scored with the browser's speech recognition */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+// Browsers built on Chrome that have the speech API but not Google's speech service behind it: it never hears anything.
+const NO_SR_SERVICE=window.opr||/\bOPR\/|\bOPX\//.test(navigator.userAgent)?(/\bOPX\/|GX/i.test(navigator.userAgent)?'Opera GX':'Opera'):navigator.brave?'Brave':/\bVivaldi\//.test(navigator.userAgent)?'Vivaldi':'';
 const LANGS=[['es-MX','Spanish'],['en-US','English'],['fr-FR','French'],['de-DE','German'],['it-IT','Italian']];
 let sp=null,rec=null;
 const spPref=(()=>{try{return JSON.parse(localStorage.getItem('study.speak'))||{}}catch(e){return{}}})();
@@ -672,6 +674,7 @@ function renderSpeak(){
     <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}</span></div>`;
   const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
   if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study Thing in Chrome, Edge or Safari to practice out loud.");return}
+  if(NO_SR_SERVICE){el.innerHTML=msg(`${NO_SR_SERVICE} can't turn your voice into words here. That needs Google's speech service, which only Chrome, Edge and Safari have. Open <b>study.chappy.fish</b> in Chrome or Edge to practice out loud. Your decks follow you if you sign in.`);return}
   if(!isSecureContext){el.innerHTML=msg("The microphone only works on a secure page. Use <b>https://study.chappy.fish</b> once it's ready.");return}
   if(!sp.groups.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
   if(sp.g>=sp.groups.length){
@@ -759,7 +762,7 @@ function listen(){
   sp.heard='';sp.interim='';sp.err='';
   r.onresult=e=>{if(rec!==r)return;let fin='',mid='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
     sp.heard=fin.trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
-  r.onerror=e=>{if(rec!==r)return;sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection.':e.error==='aborted'?'':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
+  r.onerror=e=>{if(rec!==r)return;sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
   r.onend=()=>recFinish(r);
   window.speechSynthesis?.cancel();
   try{r.start();sp.listening=true;clearTimeout(recDog);recDog=setTimeout(()=>{if(rec===r)recHalt()},90000)}
