@@ -142,6 +142,7 @@ footer{padding-bottom:40px}
 </dialog>
 
 <script src="../vendor/supabase-2.119.2.js"></script>
+<script src="../sso.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -374,7 +375,7 @@ async function pushNow(){
 }
 const cloudSoon=()=>{if(!uid){sync(sb?'Saved on this device.':'Saved on this device.',!!sb);return}clearTimeout(t);t=setTimeout(pushNow,600)};
 async function start(){
-  try{if(!window.supabase)throw 0;sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'study-auth'}})}catch(e){sync('Saved on this device.');return}
+  try{if(!window.supabase)throw 0;sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'chappy-auth',storage:window.chappySSO}})}catch(e){sync('Saved on this device.');return}
   try{const{data}=await sb.auth.getSession();uid=data.session?.user?.id||null}catch(e){}
   if(!uid){sync('Saved on this device.',true);return}
   try{const d=await row(),s=d?.boards?.spanish1;

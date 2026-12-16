@@ -293,6 +293,7 @@ footer .wrap{border-top:1px solid var(--line);padding-top:18px}
   </form>
 </dialog>
 <script src="vendor/supabase-2.119.2.js"></script>
+<script src="sso.js"></script>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -580,7 +581,7 @@ $('#board').addEventListener('click',e=>{const b=e.target.closest('button');if(!
   else if(b.dataset.bx!=null){bcI=+b.dataset.bx;bcL=0;renderBoard()}
   else if(b.id==='bcPrev')bcGo(-1);else if(b.id==='bcNext')bcGo(1);
   else if(b.id==='bcSpeak'){spBoard=true;show('speak');if(sp.groups[bcI]){sp.g=bcI;renderSpeak()}}
-  else if(b.id==='bcHear'){const x=boardCards()[bcI];if(!x||!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(x.lines[bcL].split(/\s+=\s+/)[0]);u.lang='es-MX';u.rate=.85;const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('es'));if(v)u.voice=v;speechSynthesis.speak(u)}
+  else if(b.id==='bcHear'){const x=boardCards()[bcI];if(x)sayIt(x.lines[bcL],'es-MX')}
 });
 addEventListener('keydown',e=>{if($('#board').hidden||e.target.matches?.('input,textarea,select')||$('#dlg').open)return;
   const x=boardCards()[bcI];if(!x)return;const k=+e.key;
@@ -713,11 +714,27 @@ function renderSpeak(){
     </div><div style="text-align:right"><b class="score ${pass(r)?"g":tone(Math.min(r.score,FULL-1))}" style="font-size:26px">${r.score}%</b><br><button class="btn sm" data-hear="${i}" aria-label="Hear sentence ${i+1}" style="margin-top:6px">${spkSvg}</button></div></div>`}).join('')}</div>
     <div class="row" style="justify-content:space-between"><button class="btn" id="spRetry">Study it again</button><button class="btn pri" id="spNextG">${sp.g+1<N?'Next box →':'See results'}</button></div></div>`;
 }
-function hear(t){
+function hear(t){sayIt(t,spLangNow())}
+/* Read out loud with the most natural voice this device has for the language: the neural / "Natural" /
+   enhanced voices first (Edge, Chrome's Google voices, iPhone's Enhanced and Premium), then the right country,
+   never the joke voices. Only the Spanish half of "Spanish = English" is read. */
+const JOKE=/eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|bahh|bells|boing|bubbles|cellos|wobble|zarvox|albert|jester|organ|superstar|trinoids|whisper|bad news|good news/i;
+function bestVoice(lang){const base=lang.slice(0,2),vs=speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').toLowerCase().startsWith(base));
+  const near=base==='es'?['es-mx','es-us','es-419']:[lang.toLowerCase()];
+  const score=v=>{const l=v.lang.replace('_','-').toLowerCase(),n=v.name;let s=0;
+    if(l===lang.toLowerCase())s+=30;else if(near.includes(l))s+=20;
+    if(/natural|neural|online|premium|enhanced|siri/i.test(n))s+=50;if(/google/i.test(n))s+=25;
+    if(/paulina|m[oó]nica|marisol|dalia|jorge|juan|diego|isabela|helena|elvira|alvaro|sabina|jimena/i.test(n))s+=10;
+    if(JOKE.test(n))s-=100;return s};
+  return vs.sort((a,b)=>score(b)-score(a))[0]||null}
+function sayIt(t,lang){
   if(!window.speechSynthesis)return toast("This browser can't read words out loud");
-  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=spLangNow();u.rate=.85;
-  const vs=speechSynthesis.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===spLangNow())||vs.find(v=>v.lang.startsWith(spLangNow().slice(0,2)));if(v)u.voice=v;
-  speechSynthesis.speak(u);
+  t=String(t).split(/\s+=\s+/)[0].replace(/_{2,}|…/g,' ').replace(/\s+/g,' ').trim();if(!t)return;
+  const go=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=bestVoice(lang);
+    u.lang=v?v.lang.replace('_','-'):lang;if(v)u.voice=v;u.rate=.92;u.pitch=1;speechSynthesis.speak(u);
+    if(!v&&lang.startsWith('es')&&!sayIt.warned){sayIt.warned=1;toast('No Spanish voice on this device, so it may sound English. Add one in your phone\'s settings.')}};
+  if(speechSynthesis.getVoices().length)go();
+  else{let done=0;const f=()=>{if(!done){done=1;go()}};speechSynthesis.addEventListener('voiceschanged',f,{once:true});setTimeout(f,700)}
 }
 // Mic. Each recording gets its own recognizer r; events from an older one are ignored, so a late or missing
 // "end" event from the browser (common on phones) can never leave the mic stuck "on".
@@ -1165,7 +1182,7 @@ $('#authForm').addEventListener('submit',async e=>{
 });
 function initAuth(){
   if(window.claude||!window.supabase)return;
-  try{sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'study-auth'}})}catch(e){return}
+  try{sb=window.supabase.createClient(SB_URL,PUBKEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'chappy-auth',storage:window.chappySSO}})}catch(e){return}
   $('#acctBtn').hidden=false;
   // A signed-in browser shows its last copy of the account straight away.
   try{const c=JSON.parse(localStorage.getItem('study.acct'));if(c&&Array.isArray(c.decks)){S=clean(c);cur=S.decks[0]?.id}}catch(e){}
