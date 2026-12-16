@@ -748,7 +748,8 @@ function renderSpeak(){
   const picker=S.decks.length||bd?`<select class="f" id="spDeck" style="width:auto;min-width:200px">${bd?`<option value="__board"${isB?' selected':''}>Spanish 1 flashcards</option>`:''}${S.decks.map(d=>`<option value="${esc(d.id)}"${!isB&&d.id===cur?' selected':''}>${esc(d.name)}</option>`).join('')}</select>`:'';
   const bar=`<div class="row" style="justify-content:space-between">${picker}<span class="row">
     ${isB?'<span class="small mute">Spanish · your board sentences</span>':`<label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>
-    <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}</span></div>`;
+    <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}
+    ${SR&&!NO_SR_SERVICE&&canLocal?`<label class="small row" style="gap:6px">Listen with <select class="f" id="spEng" style="width:auto"><option value="browser"${SRX===SR?' selected':''}>this browser</option><option value="local"${SRX===LocalSR?' selected':''}>Study Thing's model</option></select></label>`:''}</span></div>`;
   const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
   if(!SRX){el.innerHTML=msg("This browser can't listen to speech. Open Study Thing in Chrome, Edge or Safari to practice out loud.");return}
   if(NO_SR_SERVICE&&!SRX){el.innerHTML=msg(`${NO_SR_SERVICE} can't turn your voice into words here. That needs Google's speech service, which only Chrome, Edge and Safari have. Open <b>study.chappy.fish</b> in Chrome or Edge to practice out loud. Your decks follow you if you sign in.`);return}
@@ -878,6 +879,8 @@ $('#speak').addEventListener('click',e=>{
 });
 $('#speak').addEventListener('change',e=>{
   if(e.target.id==='spDeck'){spStop();spBoard=e.target.value==='__board';if(!spBoard)cur=e.target.value;startSpeak()}
+  if(e.target.id==='spEng'){spStop();const loc=e.target.value==='local';SRX=loc?LocalSR:SR;srMiss=0;
+    try{loc?localStorage.setItem('study.localsr','1'):localStorage.removeItem('study.localsr')}catch(x){}if(loc)loadAsr().catch(()=>{});renderSpeak();return}
   if(e.target.id==='spLang'){spStop();spPref.lang=e.target.value;spSave();startSpeak()}
   if(e.target.id==='spSide'){spStop();if(sp.d)spPref.sides[sp.d.id]=e.target.value;spSave();startSpeak()}
 });
