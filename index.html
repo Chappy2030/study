@@ -823,6 +823,7 @@ function bestVoice(lang){const base=lang.slice(0,2),vs=speechSynthesis.getVoices
 function sayIt(t,lang){
   if(!window.speechSynthesis)return toast("This browser can't read words out loud");
   t=String(t).split(/\s+=\s+/)[0].replace(/_{2,}|…/g,' ').replace(/\s+/g,' ').trim();if(!t)return;
+  if(IOS)iosRec=null; // iPhone: after the page plays speech, the old listener can't hear; the next mic tap gets a new one
   const go=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=bestVoice(lang);
     u.lang=v?v.lang.replace('_','-'):lang;if(v)u.voice=v;u.rate=.92;u.pitch=1;speechSynthesis.speak(u);
     if(!v&&lang.startsWith('es')&&!sayIt.warned){sayIt.warned=1;toast('No Spanish voice on this device, so it may sound English. Add one in your phone\'s settings.')}};
@@ -836,6 +837,7 @@ function recFinish(r){
   if(rec!==r)return;
   clearTimeout(recDog);clearTimeout(r._w);rec=null;sp.listening=false;try{r.onresult=r.onerror=r.onend=r.onaudiostart=null;if(!IOS)r.abort()}catch(e){}
   const said=(sp.heard+' '+sp.interim).trim();
+  if(IOS&&!said&&r===iosRec)iosRec=null; // heard nothing: don't trust this listener again
   if(!(r instanceof LocalSR)){if(said)srMiss=0;else if(!sp.blocked&&(sp.netErr||(!hasSRService&&++srMiss>=2))&&goLocal())sp.err='This browser\'s own listening isn\'t working, so Study Thing switched to its built-in speech model. Tap the mic and try again (the first time downloads it, about 75 MB).'}
   sp.netErr=sp.blocked=false;
   if(said){sp.res=gradeAll(sp.groups[sp.g].lines,said);sp.done[sp.g]=sp.res;sp.phase='result';sp.err='';logIt();save()}
