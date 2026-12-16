@@ -590,7 +590,45 @@ addEventListener('keydown',e=>{if($('#board').hidden||e.target.matches?.('input,
 /* speak: say the card out loud, scored with the browser's speech recognition */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 // Browsers built on Chrome that have the speech API but not Google's speech service behind it: it never hears anything.
+/* LocalSR: speech-to-text that runs inside the browser (Whisper base, about 75 MB, downloaded once and then
+   cached), for browsers above that have no speech service. Same shape as SpeechRecognition, so listen() uses
+   either: records with the mic, and on stop turns the whole recording into words. */
+const srNote=m=>{const p=$('#speak [aria-live]');if(p)p.textContent=m;else toast(m)};
+let asrP=null;
+const loadAsr=()=>asrP||=(async()=>{
+  const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+  const seen={};let last=0;
+  return T.pipeline('automatic-speech-recognition','Xenova/whisper-base',{progress_callback:x=>{
+    if(x.status!=='progress'||!x.total)return;seen[x.file]=[x.loaded,x.total];
+    const v=Object.values(seen),pc=Math.floor(v.reduce((n,a)=>n+a[0],0)/v.reduce((n,a)=>n+a[1],0)*100);
+    if(pc!==last&&pc<100){last=pc;srNote(`Getting the speech model ready (one-time download)… ${pc}%`)}}})
+})().catch(e=>{asrP=null;throw e});
+const WLANG={es:'spanish',en:'english',fr:'french',de:'german',it:'italian'};
+class LocalSR{
+  constructor(){this.lang='es-MX';this.onresult=this.onerror=this.onend=null;this.dead=false;this.slow=true;loadAsr().catch(()=>{})}
+  async start(){
+    try{this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+    catch(e){if(!this.dead){this.onerror?.({error:e.name==='NotFoundError'?'audio-capture':'not-allowed'});this.onend?.()}return}
+    if(this.dead){this.stream.getTracks().forEach(t=>t.stop());return}
+    this.parts=[];this.mr=new MediaRecorder(this.stream);this.mr.ondataavailable=e=>{if(e.data.size)this.parts.push(e.data)};
+    this.mr.onstop=()=>this.done();this.mr.start()}
+  stop(){if(this.mr&&this.mr.state!=='inactive')this.mr.stop();else if(!this.mr)this.dead=true}
+  abort(){this.dead=true;try{this.mr&&this.mr.state!=='inactive'&&this.mr.stop()}catch(e){}this.stream?.getTracks().forEach(t=>t.stop())}
+  async done(){
+    this.stream?.getTracks().forEach(t=>t.stop());if(this.dead)return;
+    try{srNote('Turning your voice into words…');
+      const ac=new AudioContext({sampleRate:16000}),buf=await ac.decodeAudioData(await new Blob(this.parts).arrayBuffer());ac.close();
+      const a=buf.getChannelData(0);let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];
+      if(Math.sqrt(s/a.length)<.004){if(!this.dead){this.onerror?.({error:'no-speech'});this.onend?.()}return} // Whisper invents words on silence
+      const asr=await loadAsr();if(this.dead)return;srNote('Turning your voice into words…');
+      const r=await asr(a,{language:WLANG[this.lang.slice(0,2)]||'spanish',task:'transcribe',chunk_length_s:30,stride_length_s:5});
+      if(this.dead)return;const text=String(r?.text||'').trim();
+      if(text)this.onresult?.({results:[{isFinal:true,0:{transcript:text},length:1}]});else this.onerror?.({error:'no-speech'})
+    }catch(e){if(!this.dead)this.onerror?.({error:'local-failed'})}
+    if(!this.dead)this.onend?.()}
+}
 const NO_SR_SERVICE=window.opr||/\bOPR\/|\bOPX\//.test(navigator.userAgent)?(/\bOPX\/|GX/i.test(navigator.userAgent)?'Opera GX':'Opera'):navigator.brave?'Brave':/\bVivaldi\//.test(navigator.userAgent)?'Vivaldi':'';
+const SRX=(!SR||NO_SR_SERVICE)&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia?LocalSR:SR;
 const LANGS=[['es-MX','Spanish'],['en-US','English'],['fr-FR','French'],['de-DE','German'],['it-IT','Italian']];
 let sp=null,rec=null;
 const spPref=(()=>{try{return JSON.parse(localStorage.getItem('study.speak'))||{}}catch(e){return{}}})();
@@ -673,8 +711,8 @@ function renderSpeak(){
     ${isB?'<span class="small mute">Spanish · your board sentences</span>':`<label class="small row" style="gap:6px">Language <select class="f" id="spLang" style="width:auto">${LANGS.map(([v,n])=>`<option value="${v}"${v===spPref.lang?' selected':''}>${n}</option>`).join('')}</select></label>
     <label class="small row" style="gap:6px">Say the <select class="f" id="spSide" style="width:auto"><option value="a"${sideOf(sp.d)==='a'?' selected':''}>back</option><option value="q"${sideOf(sp.d)==='q'?' selected':''}>front</option></select></label>`}</span></div>`;
   const msg=(t,extra='')=>`<div class="stage">${bar}<div class="card done"><h2>Speak</h2><p class="mute" style="margin-top:8px">${t}</p>${extra}</div></div>`;
-  if(!SR){el.innerHTML=msg("This browser can't listen to speech. Open Study Thing in Chrome, Edge or Safari to practice out loud.");return}
-  if(NO_SR_SERVICE){el.innerHTML=msg(`${NO_SR_SERVICE} can't turn your voice into words here. That needs Google's speech service, which only Chrome, Edge and Safari have. Open <b>study.chappy.fish</b> in Chrome or Edge to practice out loud. Your decks follow you if you sign in.`);return}
+  if(!SRX){el.innerHTML=msg("This browser can't listen to speech. Open Study Thing in Chrome, Edge or Safari to practice out loud.");return}
+  if(NO_SR_SERVICE&&!SRX){el.innerHTML=msg(`${NO_SR_SERVICE} can't turn your voice into words here. That needs Google's speech service, which only Chrome, Edge and Safari have. Open <b>study.chappy.fish</b> in Chrome or Edge to practice out loud. Your decks follow you if you sign in.`);return}
   if(!isSecureContext){el.innerHTML=msg("The microphone only works on a secure page. Use <b>https://study.chappy.fish</b> once it's ready.");return}
   if(!sp.groups.length){el.innerHTML=msg('Add some cards to a deck first.','<div class="row" style="justify-content:center;margin-top:16px"><button class="btn pri" data-go="decks">Add cards</button></div>');return}
   if(sp.g>=sp.groups.length){
@@ -753,16 +791,16 @@ function recFinish(r){
 function recHalt(){ // ask the browser to stop; if it hasn't ended in 1.5 s, finish anyway
   const r=rec;if(!r){sp.listening=false;renderSpeak();return}
   try{r.stop()}catch(e){}
-  clearTimeout(recDog);recDog=setTimeout(()=>recFinish(r),1500);
+  clearTimeout(recDog);recDog=setTimeout(()=>recFinish(r),r.slow?180000:1500); // the in-browser model needs time (and a first download)
 }
 function listen(){
   if(sp.listening&&rec){recHalt();return}
   sp.listening=false;
-  const r=new SR();rec=r;r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+  const r=new SRX();rec=r;r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
   sp.heard='';sp.interim='';sp.err='';
   r.onresult=e=>{if(rec!==r)return;let fin='',mid='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
     sp.heard=fin.trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
-  r.onerror=e=>{if(rec!==r)return;sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
+  r.onerror=e=>{if(rec!==r)return;sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':e.error==='local-failed'?'Could not load the speech model. Check your internet connection and tap the mic to try again.':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
   r.onend=()=>recFinish(r);
   window.speechSynthesis?.cancel();
   try{r.start();sp.listening=true;clearTimeout(recDog);recDog=setTimeout(()=>{if(rec===r)recHalt()},90000)}
