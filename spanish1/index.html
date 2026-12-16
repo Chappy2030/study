@@ -259,6 +259,19 @@ if(!B.t){ // carry over picks and answers from the earlier version of this board
   try{B.out=tidy({out:JSON.parse(localStorage.getItem('study.board.spanish1.out')||'[]')}).out;
     B.ans=tidy({ans:JSON.parse(localStorage.getItem('study.board.spanish1.ans')||'{}')}).ans}catch(e){}}
 const keepLocal=()=>{try{localStorage.setItem(LKEY,JSON.stringify(B))}catch(e){}};
+/* rebuild saved sentences from the picks, so ones saved before a box gave English get it now (the flashcards and
+   the printout read these). A ¿Cómo soy yo? typed before the dropdowns gets its English added too. Keeps B.t. */
+function freshen(){let ch=false;
+  for(const k of Object.keys(FILL)){const n=+k,p=B.fill[n];
+    if(p&&p.length===linesOf(n)&&p.every((x,l)=>lineDone(n,x,l))){const a=p.map((x,l)=>lineText(n,x,l)).join('\n');if(B.ans[n]!==a){B.ans[n]=a;ch=true}}}
+  if(B.ans[2]&&!(B.fill[2]||[]).some(x=>x.some(Boolean))){
+    const a=B.ans[2].split('\n').map(s=>{if(!s.trim()||/\s=\s/.test(s))return s;
+      const m=s.trim().match(/^yo\s+(soy|tengo)\s+(muy\s+)?(.+?)\.?$/i);if(!m)return s;const w=m[3].toLowerCase();
+      const e=m[1].toLowerCase()==='soy'?(SOY_EN[w]&&`I am ${m[2]?'very ':''}${SOY_EN[w]}`):(TENGO_EN[w]&&`I have ${TENGO_EN[w]}`);
+      return e?`${s.trim().replace(/\.?$/,'.')} = ${e}.`:s}).join('\n');
+    if(a!==B.ans[2]){B.ans[2]=a;ch=true}}
+  return ch}
+if(freshen())keepLocal();
 
 /* board */
 const boardEl=$('#board');
@@ -365,7 +378,7 @@ async function start(){
   try{const{data}=await sb.auth.getSession();uid=data.session?.user?.id||null}catch(e){}
   if(!uid){sync('Saved on this device.',true);return}
   try{const d=await row(),s=d?.boards?.spanish1;
-    if(s&&(+s.t||0)>B.t){B=tidy(s);keepLocal();draw();sync('Saved to your account')}
+    if(s&&(+s.t||0)>B.t){B=tidy(s);const ch=freshen();keepLocal();draw();if(ch)pushNow();else sync('Saved to your account')}
     else if(B.t)pushNow();else sync('Saved to your account');
   }catch(e){sync('Couldn\'t reach your account. Saved on this device.')}
 }
