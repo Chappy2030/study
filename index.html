@@ -607,7 +607,7 @@ const WLANG={es:'spanish',en:'english',fr:'french',de:'german',it:'italian'};
 class LocalSR{
   constructor(){this.lang='es-MX';this.onresult=this.onerror=this.onend=null;this.dead=false;this.slow=true;loadAsr().catch(()=>{})}
   async start(){
-    try{this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}
+    try{this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:true}})}
     catch(e){if(!this.dead){this.onerror?.({error:e.name==='NotFoundError'?'audio-capture':'not-allowed'});this.onend?.()}return}
     if(this.dead){this.stream.getTracks().forEach(t=>t.stop());return}
     this.parts=[];this.mr=new MediaRecorder(this.stream);this.mr.ondataavailable=e=>{if(e.data.size)this.parts.push(e.data)};
@@ -796,23 +796,33 @@ function recFinish(r){
   if(!$('#speak').hidden)renderSpeak();
 }
 function recHalt(){ // ask the browser to stop; if it hasn't ended in 1.5 s, finish anyway
-  const r=rec;if(!r){sp.listening=false;renderSpeak();return}
+  const r=rec;sp.stopping=true;if(!r){sp.listening=false;renderSpeak();return}
   try{r.stop()}catch(e){}
   clearTimeout(recDog);recDog=setTimeout(()=>recFinish(r),r.slow?180000:1500); // the in-browser model needs time (and a first download)
 }
 function listen(){
   if(sp.listening&&rec){recHalt();return}
-  sp.listening=false;
-  const r=new SRX();rec=r;r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
-  sp.heard='';sp.interim='';sp.err='';
-  r.onresult=e=>{if(rec!==r)return;let fin='',mid='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
-    sp.heard=fin.trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
-  r.onerror=e=>{if(rec!==r)return;sp.netErr=e.error==='network';sp.blocked=e.error==='not-allowed';sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':e.error==='local-failed'?'Could not load the speech model. Check your internet connection and tap the mic to try again.':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
-  r.onend=()=>recFinish(r);
+  sp.listening=false;sp.heard='';sp.interim='';sp.err='';sp.base='';sp.stopping=false;
   window.speechSynthesis?.cancel();
-  try{r.start();sp.listening=true;clearTimeout(recDog);recDog=setTimeout(()=>{if(rec===r)recHalt()},90000)}
-  catch(e){rec=null;sp.err='Could not start the microphone. Wait a second and tap it again.'}
+  recStart();
+  if(sp.listening){clearTimeout(recDog);recDog=setTimeout(()=>{if(rec)recHalt()},120000)}
   renderSpeak();
+}
+/* One recognizer session. Browsers end a session by themselves after a pause, which used to cut you off
+   mid-list; now a session that ends before you tap "I'm done" starts again and keeps what was heard so far. */
+function recStart(){
+  const r=new SRX();rec=r;r.lang=spLangNow();r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+  r.onresult=e=>{if(rec!==r)return;let fin='',mid='';for(let i=0;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=' '+x[0].transcript;else mid+=' '+x[0].transcript}
+    sp.heard=(sp.base+' '+fin).trim();sp.interim=mid.trim();const p=$('#speak [aria-live] + p');if(p)p.textContent=`“${(sp.heard+' '+sp.interim).trim()}”`;else renderSpeak()};
+  r.onerror=e=>{if(rec!==r)return;if(e.error==='no-speech'&&(sp.base||sp.heard))return;sp.netErr=e.error==='network';sp.blocked=e.error==='not-allowed';sp.err=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in your browser settings (on iPhone, Siri & Dictation must be on too), then try again.':e.error==='no-speech'?"Didn't hear anything. Tap the mic and speak a little louder.":e.error==='audio-capture'?'No microphone found, or another app is using it.':e.error==='network'?'Speech scoring needs an internet connection. If you are online, this browser may not support it: try Chrome or Edge.':e.error==='aborted'?'':e.error==='local-failed'?'Could not load the speech model. Check your internet connection and tap the mic to try again.':'Something went wrong ('+e.error+'). Tap the mic to try again.'};
+  r.onend=()=>{
+    if(rec===r&&sp.listening&&!sp.stopping&&!sp.err&&!(r instanceof LocalSR)){
+      sp.base=(sp.heard+' '+sp.interim).trim();sp.interim='';r.onresult=r.onerror=r.onend=null;
+      recStart();if(rec&&rec!==r)return;
+      rec=r;sp.listening=true} // couldn't start again: grade what was heard
+    recFinish(r)};
+  try{r.start();sp.listening=true}
+  catch(e){rec=null;sp.listening=false;sp.err='Could not start the microphone. Wait a second and tap it again.'}
 }
 const spStop=()=>{clearTimeout(recDog);if(rec){const r=rec;rec=null;try{r.onresult=r.onerror=r.onend=null;r.abort()}catch(e){}}if(sp){sp.listening=false;sp.err='';sp.heard='';sp.interim=''}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec)recHalt()});
