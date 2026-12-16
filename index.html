@@ -598,34 +598,52 @@ let asrP=null;
 const loadAsr=()=>asrP||=(async()=>{
   const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
   const seen={};let last=0;
-  return T.pipeline('automatic-speech-recognition','Xenova/whisper-base',{progress_callback:x=>{
+  // the graphics card (WebGPU) is several times faster than the processor; fall back if the browser won't give it
+  const opt=gpu=>({device:gpu?'webgpu':'wasm',dtype:gpu?{encoder_model:'fp32',decoder_model_merged:'q4'}:'q8',progress_callback:x=>{
     if(x.status!=='progress'||!x.total)return;seen[x.file]=[x.loaded,x.total];
     const v=Object.values(seen),pc=Math.floor(v.reduce((n,a)=>n+a[0],0)/v.reduce((n,a)=>n+a[1],0)*100);
-    if(pc!==last&&pc<100){last=pc;srNote(`Getting the speech model ready (one-time download)… ${pc}%`)}}})
+    if(pc!==last&&pc<100){last=pc;srNote(`Getting the speech model ready (one-time download)… ${pc}%`)}}});
+  const M='onnx-community/whisper-base';
+  if(navigator.gpu)try{if(await navigator.gpu.requestAdapter())return await T.pipeline('automatic-speech-recognition',M,opt(true))}catch(e){}
+  return T.pipeline('automatic-speech-recognition',M,opt(false));
 })().catch(e=>{asrP=null;throw e});
 const WLANG={es:'spanish',en:'english',fr:'french',de:'german',it:'italian'};
+const rmsOf=a=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return Math.sqrt(s/(a.length||1))};
+const joinPcm=L=>{const o=new Float32Array(L.reduce((n,a)=>n+a.length,0));let i=0;for(const a of L){o.set(a,i);i+=a.length}return o};
+const wavOf=a=>{const b=new DataView(new ArrayBuffer(44+a.length*2)),w=(o,s)=>{for(let i=0;i<s.length;i++)b.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');b.setUint32(4,36+a.length*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);
+  b.setUint32(24,16000,true);b.setUint32(28,32000,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,a.length*2,true);
+  for(let i=0;i<a.length;i++)b.setInt16(44+i*2,Math.max(-1,Math.min(1,a[i]))*32767,true);return new Blob([b],{type:'audio/wav'})};
+/* LocalSR records the mic as raw sound. Each time you pause, the sentence you just said is turned into words in the
+   background while you keep talking, so when you tap "I'm done" only the last bit is left and grading is fast.
+   The whole take is kept so you can play it back on the results. */
 class LocalSR{
-  constructor(){this.lang='es-MX';this.onresult=this.onerror=this.onend=null;this.dead=false;this.slow=true;loadAsr().catch(()=>{})}
+  constructor(){this.lang='es-MX';this.onresult=this.onerror=this.onend=null;this.dead=false;this.slow=true;
+    this.cur=[];this.all=[];this.texts=[];this.quiet=0;this.voiced=false;this.q=Promise.resolve();loadAsr().then(()=>{if(!this.dead&&!this.stopped&&rec===this)srNote('Listening… pause for a second after each sentence.')},()=>{})}
   async start(){
     try{this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:true}})}
     catch(e){if(!this.dead){this.onerror?.({error:e.name==='NotFoundError'?'audio-capture':'not-allowed'});this.onend?.()}return}
     if(this.dead){this.stream.getTracks().forEach(t=>t.stop());return}
-    this.parts=[];this.mr=new MediaRecorder(this.stream);this.mr.ondataavailable=e=>{if(e.data.size)this.parts.push(e.data)};
-    this.mr.onstop=()=>this.done();this.mr.start()}
-  stop(){if(this.mr&&this.mr.state!=='inactive')this.mr.stop();else if(!this.mr)this.dead=true}
-  abort(){this.dead=true;try{this.mr&&this.mr.state!=='inactive'&&this.mr.stop()}catch(e){}this.stream?.getTracks().forEach(t=>t.stop())}
-  async done(){
-    this.stream?.getTracks().forEach(t=>t.stop());if(this.dead)return;
-    try{srNote('Turning your voice into words…');
-      const ac=new AudioContext({sampleRate:16000}),buf=await ac.decodeAudioData(await new Blob(this.parts).arrayBuffer());ac.close();
-      const a=buf.getChannelData(0);let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];
-      if(Math.sqrt(s/a.length)<.004){if(!this.dead){this.onerror?.({error:'no-speech'});this.onend?.()}return} // Whisper invents words on silence
-      const asr=await loadAsr();if(this.dead)return;srNote('Turning your voice into words…');
-      const r=await asr(a,{language:WLANG[this.lang.slice(0,2)]||'spanish',task:'transcribe',chunk_length_s:30,stride_length_s:5});
-      if(this.dead)return;const text=String(r?.text||'').trim();
-      if(text)this.onresult?.({results:[{isFinal:true,0:{transcript:text},length:1}]});else this.onerror?.({error:'no-speech'})
-    }catch(e){if(!this.dead)this.onerror?.({error:'local-failed'})}
-    if(!this.dead)this.onend?.()}
+    this.ac=new AudioContext({sampleRate:16000});const src=this.ac.createMediaStreamSource(this.stream),p=this.ac.createScriptProcessor(4096,1,1);
+    p.onaudioprocess=e=>{if(this.dead||this.stopped)return;const d=new Float32Array(e.inputBuffer.getChannelData(0));this.cur.push(d);this.all.push(d);
+      if(rmsOf(d)<.01)this.quiet+=d.length;else{this.quiet=0;this.voiced=true}
+      if(this.voiced&&this.quiet>=16000*.6&&this.cur.length*4096>=16000)this.cut()};
+    src.connect(p);p.connect(this.ac.destination);this.node=p}
+  cut(){const seg=joinPcm(this.cur);this.cur=[];this.quiet=0;this.voiced=false;
+    if(seg.length<16000*.3||rmsOf(seg)<.004)return; // Whisper invents words on silence
+    const i=this.texts.length;this.texts.push('');
+    this.q=this.q.then(async()=>{if(this.dead)return;const asr=await loadAsr();if(this.dead)return;
+      const r=await asr(seg,{language:WLANG[this.lang.slice(0,2)]||'spanish',task:'transcribe'});
+      this.texts[i]=String(r?.text||'').replace(/\[[^\]]*\]|\([^)]*\)|♪/g,' ').replace(/\s+/g,' ').trim();if(!this.dead)this.emit()}).catch(()=>{this.failed=true})}
+  emit(){const t=this.texts.filter(Boolean);if(t.length)this.onresult?.({results:t.map(x=>({isFinal:true,0:{transcript:x},length:1}))})}
+  async stop(){if(this.stopped||this.dead){if(!this.ac)this.dead=true;return}this.stopped=true;
+    this.cut();this.stream?.getTracks().forEach(t=>t.stop());try{this.node.disconnect();this.ac.close().catch(()=>{})}catch(e){}
+    srNote('Grading…');await this.q;if(this.dead)return;
+    const all=joinPcm(this.all);if(all.length){if(sp.take)URL.revokeObjectURL(sp.take);sp.take=URL.createObjectURL(wavOf(all))}
+    if(this.failed&&!this.texts.some(Boolean))this.onerror?.({error:'local-failed'});
+    else if(!this.texts.some(Boolean))this.onerror?.({error:'no-speech'});
+    this.onend?.()}
+  abort(){this.dead=true;this.stream?.getTracks().forEach(t=>t.stop());try{this.node?.disconnect();if(this.ac&&this.ac.state!=="closed")this.ac.close().catch(()=>{})}catch(e){}}
 }
 const NO_SR_SERVICE=window.opr||/\bOPR\/|\bOPX\//.test(navigator.userAgent)?(/\bOPX\/|GX/i.test(navigator.userAgent)?'Opera GX':'Opera'):navigator.brave?'Brave':/\bVivaldi\//.test(navigator.userAgent)?'Vivaldi':'';
 const hasSRService=(navigator.userAgentData?.brands||[]).some(b=>/^(Google Chrome|Microsoft Edge)$/.test(b.brand))||(!navigator.userAgentData&&/Safari\//.test(navigator.userAgent)&&!/Chrom|OPR\//.test(navigator.userAgent));
@@ -753,6 +771,7 @@ function renderSpeak(){
   const R=sp.res,full=R.every(l=>pass(l)),bad=R.filter(l=>!pass(l)).length;
   el.innerHTML=`<div class="stage">${bar}${head}
     <div class="banner ${full?'g':'b'}">${full?'Full credit ✓ Every sentence came through clearly.':`Not full credit yet: ${bad} sentence${bad===1?' needs':'s need'} work. Check the tips, then try again.`}</div>
+    ${sp.take?`<div class="row" style="gap:10px;align-items:center"><span class="small mute">Hear yourself:</span><audio controls src="${sp.take}" style="height:36px;max-width:100%"></audio></div>`:''}
     <div class="slist">${G.lines.map((l,i)=>{const r=R[i];return`<div class="sl ${pass(r)?'ok':'bad'}"><span class="n">${i+1}</span><div>
       <div class="words">${r.words.map(x=>`<span class="${tone(Math.round(x.v*100))}">${esc(x.w)}</span>`).join('')}</div>
       <p class="small mute" style="margin-top:6px">Heard: “${esc(r.heard||'nothing')}”</p>
@@ -803,6 +822,7 @@ function recHalt(){ // ask the browser to stop; if it hasn't ended in 1.5 s, fin
 function listen(){
   if(sp.listening&&rec){recHalt();return}
   sp.listening=false;sp.heard='';sp.interim='';sp.err='';sp.base='';sp.stopping=false;
+  if(sp.take){URL.revokeObjectURL(sp.take);sp.take=null}
   window.speechSynthesis?.cancel();
   recStart();
   if(sp.listening){clearTimeout(recDog);recDog=setTimeout(()=>{if(rec)recHalt()},120000)}
